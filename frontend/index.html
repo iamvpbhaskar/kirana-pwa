@@ -164,9 +164,14 @@
   <div class="sheet">
     <div class="row"><h2 data-t="entry"></h2><button class="icon close" onclick="closeEntryModal()">×</button></div>
     <form novalidate onsubmit="event.preventDefault();saveEntry()">
-      <label><span data-t="customer"></span><input id="custName" maxlength="100" data-ph="customer"></label>
+      <label><span data-t="customer"></span><input id="custName" maxlength="100" data-ph="customer" oninput="onCustomerIdentityChange()" onblur="checkDuplicateName()"></label>
+      <div id="dupWarning" class="dup-box" role="status" hidden>
+        <p id="dupTitle"></p>
+        <ul id="dupMatches"></ul>
+        <div class="dup-actions" id="dupActions"></div>
+      </div>
       <div class="pair fields">
-        <label><span data-t="mobile"></span><input id="custPhone" type="tel" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" oninput="digits(this)" data-ph="phone"></label>
+        <label><span data-t="mobile"></span><input id="custPhone" type="tel" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" oninput="digits(this);onCustomerIdentityChange()" data-ph="phone"></label>
         <label><span data-t="amount"></span><input id="entryAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="₹ 0"></label>
       </div>
       <fieldset><legend data-t="entryType"></legend>
@@ -235,6 +240,7 @@
       el("quickCredit").textContent = t("addCredit");
       el("quickPayment").textContent = t("addPayment");
       renderSplashCountdown();
+      checkDuplicateName();
       showAuth(authMode);
       render();
     }
@@ -327,6 +333,7 @@
     let currentSource = "MANUAL";
     let activeLedgerPhone = null;
     let currentType = "UDHAAR";
+    let dupConfirmed = false;
 
     let customers = [];
 
@@ -729,6 +736,8 @@
     function openEntryModal(type = "UDHAAR", customer) {
       if (!session) return openAuthModal();
       currentSource = "MANUAL";
+      dupConfirmed = false;
+      el("dupWarning").hidden = true;
       setType(type);
       entryNotice("");
       el("custName").value = customer?.name || "";
@@ -741,6 +750,73 @@
 
     function closeEntryModal() {
       el("entryModal").close?.();
+    }
+
+    function findDuplicateCustomers(name, phone) {
+      const key = String(name || "").trim().toLowerCase();
+      if (!key) return [];
+      return customers.filter(c => !(phone && c.phone === phone) && String(c.name || "").trim().toLowerCase() === key);
+    }
+
+    function onCustomerIdentityChange() {
+      dupConfirmed = false;
+      checkDuplicateName();
+    }
+
+    function nextNumberSuffix(base) {
+      let n = 2;
+      while (customers.some(c => String(c.name || "").trim().toLowerCase() === `${base.toLowerCase()} ${n}`)) n++;
+      return String(n);
+    }
+
+    function applyNameSuffix(suffix) {
+      const base = el("custName").value.trim();
+      if (!base) return;
+      el("custName").value = `${base} ${suffix}`.slice(0, 100);
+      dupConfirmed = false;
+      checkDuplicateName();
+    }
+
+    function focusRename() {
+      el("custName").focus();
+      el("custName").select?.();
+    }
+
+    function confirmSameName() {
+      dupConfirmed = true;
+      el("dupWarning").hidden = true;
+      const phone = el("custPhone").value.trim();
+      const amount = Number(el("entryAmount").value);
+      if (/^\d{10}$/.test(phone) && Number.isFinite(amount) && amount > 0) saveEntry();
+    }
+
+    function checkDuplicateName() {
+      const box = el("dupWarning");
+      if (!box) return false;
+      const name = el("custName").value.trim();
+      const phone = el("custPhone").value.trim();
+      const matches = dupConfirmed ? [] : findDuplicateCustomers(name, phone);
+      if (!matches.length) {
+        box.hidden = true;
+        return false;
+      }
+      el("dupTitle").textContent = t("dupTitle");
+      el("dupMatches").innerHTML = matches.map(c => {
+        const status = t(c.balance > 0 ? "due" : c.balance < 0 ? "advance" : "paid");
+        return `<li><span>${escapeHTML(displayName(c))} <small>••••${escapeHTML(c.phone.slice(-4))}</small></span><strong>${money(Math.abs(c.balance))} ${escapeHTML(status)}</strong></li>`;
+      }).join("");
+      const numSuffix = nextNumberSuffix(name);
+      const chips = [];
+      if (phone.length >= 4) {
+        const last4 = phone.slice(-4);
+        chips.push(`<button type="button" class="dup-chip" onclick="applyNameSuffix('(${last4})')">+ (${last4})</button>`);
+      }
+      chips.push(`<button type="button" class="dup-chip" onclick="applyNameSuffix('${numSuffix}')">+ ${numSuffix}</button>`);
+      chips.push(`<button type="button" class="dup-chip" onclick="focusRename()">${escapeHTML(t("rename"))}</button>`);
+      chips.push(`<button type="button" class="dup-chip dup-confirm" onclick="confirmSameName()">${escapeHTML(t("keepName"))}</button>`);
+      el("dupActions").innerHTML = chips.join("");
+      box.hidden = false;
+      return true;
     }
 
     async function saveEntry() {
@@ -760,6 +836,7 @@
       }
       if (name.length > 100 || items.length > 1000 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date) return entryNotice("details");
       if (!session) return openAuthModal();
+      if (!dupConfirmed && checkDuplicateName()) return;
       const entry = { clientEntryId: crypto.randomUUID(), name, phone, date, type: currentType, amount, items, source: currentSource };
       try {
         const item = { apiBase: API_BASE, shopId: session.shopkeeper.id, shopkeeperPhone: SHOPKEEPER_PHONE, entry, queuedAt: new Date().toISOString() };

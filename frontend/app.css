@@ -90,6 +90,14 @@ form>label,form>div,.account>label,fieldset,details{margin-bottom:14px}
 .hint{margin:10px 0;text-align:center}
 .contact{border-top:1px solid var(--line);font-size:.9rem;margin-top:6px}
 .banner{color:#78470a;border:1px solid #efcf94;background:#fff3d9;padding:10px 12px;border-radius:9px;margin:12px 0;font-size:.91rem}
+.dup-box{background:#fff6e5;border:1px solid #ebd09b;border-radius:12px;padding:10px 12px;margin:-4px 0 14px;color:#6c410a;font-size:.88rem}
+.dup-box p{font-weight:650;margin-bottom:6px}
+.dup-box ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px}
+.dup-box li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px dashed #e6cf9f}
+.dup-box li small{display:inline;margin-left:4px}
+.dup-actions{display:flex;flex-wrap:wrap;gap:6px}
+.dup-chip{padding:6px 12px;border-radius:999px;border:1px solid #dfc088;background:var(--surface);color:var(--ink);font-size:.84rem;font-weight:600}
+.dup-chip.dup-confirm{border-color:var(--accent);color:var(--hover);background:#fff5eb}
 .offlineNote{color:var(--muted);padding:4px 0;margin:10px 0 0;font-size:.84rem;justify-content:center}
 .banner.error{color:#94251c;background:#fff1ed;border-color:#edb9ad}
 .banner.success{color:var(--payment);background:#eaf6ef;border-color:#b7dfc9}
