@@ -14,6 +14,7 @@
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="book" viewBox="0 0 24 24"><rect x="4" y="2" width="17" height="20" rx="2"/><path d="M8 2v20M2 6h4M2 10h4M2 14h4M2 18h4M11 7h7v4h-7zM11 15h5"/></symbol>
+  <symbol id="store" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0V9a3 3 0 0 0 6 0V9a3 3 0 0 0 6 0V9M5 13v7h14v-7M9 20v-5h6v5"/></symbol>
   <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V11c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V5.5Z M8 12l3 3 5-6"/></symbol>
   <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20M4 6.5h16M4 17.5h16"/></symbol>
   <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8M18 14q4 1 4 7"/></symbol>
@@ -117,9 +118,17 @@
     <header class="inner"><button class="icon" data-label="back" onclick="closeAuthModal()"><svg aria-hidden="true"><use href="#back"/></svg></button>
       <div class="brand"><svg aria-hidden="true"><use href="#book"/></svg><span>किराना खाता | Kirana Khata</span></div>
     </header>
-    <div class="account">
+    <div id="authCard" class="account">
       <h1 id="authTitle"></h1>
-      <p id="activeShop"></p>
+      <p id="settingsSubtitle" class="settings-sub" hidden>App Preferences • ऐप सेटिंग्स</p>
+      <div id="shopBanner" class="shop-banner" hidden>
+        <div class="shop-badge" aria-hidden="true"><svg><use href="#store"/></svg></div>
+        <div class="shop-info">
+          <div id="activeShop"></div>
+          <div class="shop-sub">दुकानदार • Active Shop</div>
+        </div>
+        <div class="verified-pill">✓ Verified</div>
+      </div>
       <form id="accountForm" novalidate onsubmit="event.preventDefault();submitAccount()">
         <label id="shopField"><span data-t="shop"></span><input id="authShopName" autocomplete="organization" maxlength="100" data-ph="shop"></label>
         <label><span data-t="mobile"></span><input id="authPhone" type="tel" inputmode="tel" maxlength="10" autocomplete="tel-national" data-ph="phone" oninput="digits(this)"></label>
@@ -131,25 +140,25 @@
           </div>
         </div>
       </form>
-      <label><span data-t="preferredLanguage"></span>
-        <select onchange="setLanguage(this.value)"><option value="hi">हिंदी</option><option value="hinglish">Hinglish</option><option value="en">English</option></select>
+      <label><span id="langFieldLabel" data-t="preferredLanguage"></span>
+        <select id="langSelect" onchange="setLanguage(this.value)"><option value="hi">हिंदी</option><option value="hinglish">Hinglish</option><option value="en">English</option></select>
       </label>
       <label id="soundSetting" class="toggle" hidden>
-        <span data-t="soundLabel"></span>
+        <span id="soundLabelText" data-t="soundLabel"></span>
         <input id="soundToggle" type="checkbox" onchange="toggleSound(this.checked)">
       </label>
       <p id="authMessage" class="banner" role="alert" hidden></p>
       <a id="productionLogin" href="https://kiranakhatabook.vercel.app/login-shop" data-t="openLive" hidden></a>
       <button class="primary" id="authSubmit" form="accountForm" type="submit"></button>
       <p id="pinTip" class="hint" data-t="pinHint"></p>
-      <button id="switchShop" class="outline" onclick="logoutShop()" data-t="logout"></button>
       <button id="forgotButton" class="link" data-t="forgot" onclick="showAuth('forgot')"></button>
       <button id="codeButton" class="link" data-t="received" onclick="showAuth('reset')"></button>
       <div id="authTabs">
         <a id="loginTab" href="/login-shop" class="link" data-t="existing"></a>
         <a id="registerTab" href="/register-shop" class="link" data-t="newShop"></a>
       </div>
-      <a class="link contact" href="https://maps.app.goo.gl/9eWKxGzUGp7aDGGU9" target="_blank" rel="noopener noreferrer" data-t="contact"></a>
+      <a id="contactLink" class="link contact" href="https://maps.app.goo.gl/9eWKxGzUGp7aDGGU9" target="_blank" rel="noopener noreferrer" data-t="contact"></a>
+      <button id="switchShop" class="outline" onclick="logoutShop()" data-t="logout"></button>
     </div>
     <div id="authDock" class="dock nav-only" hidden>
       <nav>
@@ -259,6 +268,10 @@
       note.className = "banner " + (["sent","changed"].includes(key) ? "success" : key === "waking" ? "" : "error");
     }
 
+    function toTitleCase(str) {
+      return String(str || "").trim().replace(/\b\w/g, c => c.toUpperCase());
+    }
+
     function showAuth(mode) {
       if (mode !== authMode) {
         el("authPin").value = "";
@@ -267,12 +280,28 @@
       }
       authMode = mode;
       const signedIn = !!session;
-      el("authTitle").textContent = t(signedIn ? "settings" : mode);
+      el("authCard").className = signedIn ? "account settings-mode" : "account";
+      el("authTitle").textContent = signedIn ? "Settings" : t(mode);
+      el("settingsSubtitle").hidden = !signedIn;
+      el("shopBanner").hidden = !signedIn;
       el("authDock").hidden = !signedIn;
       el("soundSetting").hidden = !signedIn;
       el("soundToggle").checked = soundEnabled;
-      el("switchShop").hidden = el("activeShop").hidden = !signedIn;
-      el("activeShop").textContent = session?.shopkeeper.shopName || "";
+      el("switchShop").hidden = !signedIn;
+      el("activeShop").textContent = toTitleCase(session?.shopkeeper.shopName || "Khushi Kirana");
+      if (signedIn) {
+        el("langFieldLabel").textContent = "Preferred Language / भाषा";
+        el("soundLabelText").textContent = "Subtle entry & sync sound / ध्वनि संकेत";
+        el("contactLink").textContent = "Contact Developer";
+        el("contactLink").className = "settings-primary";
+        el("switchShop").className = "settings-secondary";
+      } else {
+        el("langFieldLabel").textContent = t("preferredLanguage");
+        el("soundLabelText").textContent = t("soundLabel");
+        el("contactLink").textContent = t("contact");
+        el("contactLink").className = "link contact";
+        el("switchShop").className = "outline";
+      }
       el("authTabs").hidden = el("accountForm").hidden = el("authSubmit").hidden = signedIn;
       el("loginTab").hidden = mode === "login";
       el("registerTab").hidden = mode !== "login";
