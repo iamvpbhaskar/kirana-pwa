@@ -149,7 +149,7 @@
         <a id="loginTab" href="/login-shop" class="link" data-t="existing"></a>
         <a id="registerTab" href="/register-shop" class="link" data-t="newShop"></a>
       </div>
-      <button class="link contact" type="button" data-t="contact" onclick="location.href=developerMail()"></button>
+      <a class="link contact" href="https://maps.app.goo.gl/9eWKxGzUGp7aDGGU9" target="_blank" rel="noopener noreferrer" data-t="contact"></a>
     </div>
     <div id="authDock" class="dock nav-only" hidden>
       <nav>
@@ -855,18 +855,6 @@
       document.getElementById("entryAmount").value = "";
       document.getElementById("entryItems").value = "";
       retryPendingQueue();
-    }
-
-    function developerMail() {
-      const shop = session?.shopkeeper;
-      const name = shop?.shopName ?? (authMode === "register" ? el("authShopName").value.trim() : "");
-      const phone = shop?.phone ?? el("authPhone").value.trim();
-      const body = [
-        t("shop") + ": " + name.replace(/[\r\n]+/g, " "),
-        t("registeredPhone") + ": " + (/^\d{10}$/.test(phone) ? phone : ""),
-        t("preferredLanguage") + ": " + t("languageName"),
-      ].join("\r\n");
-      return "mailto:iamved99@gmail.com?body=" + encodeURIComponent(body);
     }
 
     function openAuthModal(mode = "login") {
