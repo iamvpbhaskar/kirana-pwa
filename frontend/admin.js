@@ -26,7 +26,7 @@
     el("identity").hidden = el("dashboard").hidden = true;
     el("editor").close();
     for (const form of document.forms) form.reset();
-    for (const id of ["actor","metrics","rows","head","notice","target","problem","error"]) el(id).replaceChildren();
+    for (const id of ["metrics","shopsCount","errorsCount","auditsCount","rows","head","notice","target","problem","error"]) el(id).replaceChildren();
   }
   function countdown(expiresAt) {
     try { sessionStorage.setItem("adminExpiresAt", String(expiresAt)); } catch {}
@@ -72,14 +72,37 @@
     n.textContent = text ?? "—";
     return n;
   };
-  const date = value => value ? new Date(value).toLocaleString() : "—";
-  function metric(label, value) {
+  const timestamp = new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "medium" });
+  const date = value => value ? timestamp.format(new Date(value)) : "—";
+  const number = value => value == null ? "—" : value.toLocaleString("en-IN");
+  function metric(label, field) {
+    const value = overview[field];
     const card = node("article", "");
-    card.append(node("small", label), node("strong", value));
+    card.className = value ? field : "";
+    card.append(node("small", label), node("strong", number(value)));
     return card;
+  }
+  function shopContact(shop) {
+    const cell = node("td", "");
+    const wrap = node("div", "");
+    wrap.className = "shop-contact";
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const use = document.createElementNS(icon.namespaceURI, "use");
+    use.setAttribute("href", "#shop-icon");
+    icon.setAttribute("aria-hidden", "true");
+    icon.append(use);
+    const info = node("div", "");
+    const details = node("small", "");
+    details.append(node("span", shop.phone));
+    if (shop.email) details.append(node("span", shop.email));
+    info.append(node("strong", shop.shopName), details);
+    wrap.append(icon, info);
+    cell.append(wrap);
+    return cell;
   }
   function action(shop, path, label) {
     const button = node("button", label);
+    button.className = path === "status" ? (shop.status === "active" ? "disable" : "enable") : path;
     button.onclick = () => {
       editing = { shop, path };
       el("change").reset();
@@ -102,40 +125,54 @@
     return button;
   }
   function render() {
-    el("actor").textContent = overview.adminEmail;
     el("metrics").replaceChildren(...[
-      ["Total shops", "totalShops"], ["Active", "activeShops"], ["Disabled", "disabledShops"],
-      ["Customers", "customerCount"], ["Entries", "entryCount"], ["Errors · 24h", "errorCount"],
-    ].map(([label, field]) => metric(label, overview[field])));
+      ["Total Shops", "totalShops"], ["Active", "activeShops"], ["Disabled", "disabledShops"],
+      ["Customers", "customerCount"], ["Entries", "entryCount"], ["Errors (24h)", "errorCount"],
+    ].map(([label, field]) => metric(label, field)));
+    const groups = [shops, overview.recentErrors || [], overview.recentAudits || []];
+    ["shopsCount", "errorsCount", "auditsCount"].forEach((id, i) => {
+      el(id).textContent = number(groups[i].length);
+    });
     tabs.forEach((button, i) => button.setAttribute("aria-pressed", String(i === tab)));
     el("filter").hidden = tab !== 0;
+    el("records").className = ["shops", "errors", "audits"][tab];
+    el("records").setAttribute("aria-label", ["Shops", "Error logs", "Audit trail"][tab]);
     const headings = [
-      ["Shop / contact", "Status", "Language", "Registered", "Last active", "Customers", "Entries", "Actions"],
+      ["Shop / Contact", "Status", "Language", "Registered", "Last Active", "Customers", "Entries", "Actions"],
       ["Time", "Operation", "HTTP status", "Shop ID"],
       ["Time", "Developer", "Action", "Shop ID", "Reason", "Changed fields"],
     ][tab];
     const head = node("tr", "");
     head.append(...headings.map(label => node("th", label)));
     el("head").replaceChildren(head);
-    const records = [shops, overview.recentErrors, overview.recentAudits][tab];
+    const records = groups[tab];
     el("empty").hidden = records.length > 0;
     el("rows").replaceChildren(...records.map(row => {
       const tr = node("tr", "");
       if (tab === 0) {
-        const contact = node("td", "");
-        contact.append(node("strong", row.shopName), node("small", row.phone), node("small", row.email));
-        const status = node("td", row.status);
-        status.className = row.status === "active" ? "ok" : "warn";
+        const status = node("td", "");
+        const chip = node("span", row.status);
+        chip.className = row.status === "active" ? "pill active" : "pill disabled";
+        status.append(chip);
+        const language = node("td", "");
+        const name = { hi: "Hindi (hi)", en: "English (en)", hinglish: "Hinglish" }[row.preferredLanguage];
+        const tag = node("span", name || row.preferredLanguage);
+        tag.className = "pill";
+        language.append(tag);
         const controls = node("td", "");
-        controls.append(action(row, "account", "Edit account / change phone"), action(row, "reset-pin", "Reset PIN by email"),
+        const actions = node("div", "");
+        actions.className = "actions";
+        actions.append(action(row, "account", "Edit Account"), action(row, "reset-pin", "Reset PIN by Email"),
           action(row, "status", row.status === "active" ? "Disable" : "Enable"));
-        tr.append(contact, status, node("td", row.preferredLanguage), node("td", date(row.createdAt)),
-          node("td", date(row.lastActiveAt)), node("td", row.customerCount), node("td", row.entryCount), controls);
+        controls.append(actions);
+        tr.append(shopContact(row), status, language, node("td", date(row.createdAt)),
+          node("td", date(row.lastActiveAt)), node("td", number(row.customerCount)), node("td", number(row.entryCount)), controls);
       } else {
         const cells = tab === 1 ? [date(row.timestamp), row.action, row.httpStatus, row.shopId]
-          : [date(row.timestamp), row.actorEmail, row.action, row.shopId, row.reason, row.changedFields.join(", ")];
+          : [date(row.timestamp), row.actorEmail, row.action, row.shopId, row.reason, row.changedFields?.join(", ") || "—"];
         tr.append(...cells.map(value => node("td", value)));
       }
+      headings.forEach((label, i) => tr.cells[i].setAttribute("data-label", label));
       return tr;
     }));
   }

@@ -5,62 +5,76 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
-<title>Shop support · Kirana Khata</title>
-<style>
-*{box-sizing:border-box} [hidden]{display:none!important}
-body{margin:0;background:#f5f6f8;color:#192637;font:15px/1.5 system-ui,sans-serif}
-header{background:#142638;color:white;border-bottom:4px solid #ff8c42}
-main,header>div{width:min(1280px,94%);margin:auto;padding:22px 0}
-.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.between{justify-content:space-between}
-h1,h2,p{margin:0 0 12px} h1{font-size:24px;margin:0} h2{font-size:20px}
-small{display:block;color:#52647a} header small{color:#ffb581;font-weight:700;letter-spacing:.14em}
-button,input,select,textarea{font:inherit;padding:10px 13px;border-radius:8px;border:1px solid #cdd5df;background:white;color:inherit}
-button{cursor:pointer;font-weight:600;white-space:nowrap;color:#21334a}
-button:hover{background:#ffeddc} button:disabled{opacity:.55;cursor:wait}
-.primary,nav button[aria-pressed=true]{background:#174a47;color:white;border-color:#174a47}
-.primary:hover{background:#11665f}
-label{display:grid;gap:4px;font-weight:600;margin:12px 0}
-input,textarea,select{width:100%;font-weight:400;min-width:0}
-.panel,dialog,article{border-radius:14px;background:#fff;padding:20px;border:1px solid #dee4eb}
-#access,dialog{width:min(440px,94%);margin:6vh auto;padding:26px;box-shadow:0 18px 50px #15233712}
-dialog{color:inherit;max-height:90vh;overflow:auto}dialog::backdrop{background:#11233780}
-#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:20px 0}
-article strong{font-size:28px;font-variant-numeric:tabular-nums}
-aside{padding:12px 16px;border-radius:10px;background:#e0f3ec;color:#15534b;font-weight:600}
-nav{margin-bottom:16px}#search{max-width:430px;flex:1;min-width:155px}
-.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}
-th,td{padding:13px 10px;border-bottom:1px solid #e6ebef;vertical-align:top;overflow-wrap:anywhere;min-width:100px}
-td:first-child{min-width:190px}th{color:#52647a;font-size:13px}td button{font-size:13px;padding:7px 10px}
-.warn,[role=alert]{color:#a0311c} [role=alert]:not(:empty){margin:12px 0} .ok{color:#176356}
-@media(max-width:650px){.panel{padding:12px}#metrics{grid-template-columns:1fr 1fr}article{padding:12px}nav button{font-size:13px;padding:9px}}
-</style>
+<title>Kirana Khata | Shop Support &amp; Ops Console</title>
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./admin.css">
 <script src="./config.js"></script>
 </head>
 <body>
-<header><div class="row between"><div><small>KIRANA KHATA</small><h1>Shop support</h1></div>
-<div class="row" id="identity" hidden><span id="actor"></span><small id="countdown"></small><button id="signout">Sign out</button></div></div></header>
-<main>
-<aside>Privacy mode: Customer ledgers and Udhaar/Jama entries are inaccessible to Admin.</aside>
-<p role="alert" id="error"></p>
-<form id="access" hidden class="panel" autocomplete="off">
-<h2>Developer access</h2>
-<label>Admin key<input type="password" required id="key" autocomplete="off"></label>
-<p>Your session lasts 15 minutes on this device.</p>
-<button class="primary" id="signin">Open dashboard</button>
-</form>
-<section id="dashboard" hidden>
-<div id="metrics"></div>
-<div class="panel">
-<nav><button>Shops</button><button>Error Logs</button><button>Audit Trail</button><button id="refresh" style="margin-left:auto">Refresh</button></nav>
-<form class="row" id="filter"><input id="search" type="search" aria-label="Search shops" placeholder="Shop name, phone or email" maxlength="120"><button>Search</button></form>
-<p role="status" id="notice" class="ok"></p>
-<div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
-<p id="empty" hidden>No results.</p>
-</div>
-</section>
+<svg class="symbols" aria-hidden="true">
+  <symbol id="shop-icon" viewBox="0 0 24 24">
+    <path d="M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0V9a3 3 0 0 0 6 0V9a3 3 0 0 0 6 0V9M5 13v7h14v-7M9 20v-5h6v5"/>
+  </symbol>
+  <symbol id="lock-icon" viewBox="0 0 24 24">
+    <rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/>
+  </symbol>
+</svg>
+<header class="glass">
+  <div class="wrap masthead">
+    <div class="brand">
+      <img src="./icon-192.png" width="40" height="40" alt="">
+      <div>
+        <small>KIRANA KHATA</small>
+        <div class="title-line">
+          <h1>Shop Support &amp; Ops Console</h1>
+          <span class="pill privacy" title="Shop account controls remain available">
+            <svg aria-hidden="true"><use href="#lock-icon"/></svg>Read-only • Ledgers Hidden
+          </span>
+        </div>
+      </div>
+    </div>
+    <div id="identity" hidden>
+      <span id="countdown" class="pill"></span>
+      <button id="signout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Sign out</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <aside>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6Z"/></svg>
+    <span><strong>Privacy Mode</strong> — Customer ledgers and Udhaar/Jama entries are completely inaccessible to Admin</span>
+  </aside>
+  <p role="alert" id="error"></p>
+  <form id="access" hidden class="glass" autocomplete="off">
+    <svg class="access-lock" aria-hidden="true"><use href="#lock-icon"/></svg>
+    <h2>Developer access</h2>
+    <p>Your session lasts 15 minutes on this device.</p>
+    <label>Admin key<input type="password" required id="key" autocomplete="off"></label>
+    <button class="primary" id="signin">Open dashboard</button>
+  </form>
+  <section id="dashboard" hidden>
+    <div id="metrics" class="glass" role="group" aria-label="Overview"></div>
+    <nav class="glass" aria-label="Console views">
+      <button>Shops <span id="shopsCount" class="count"></span></button>
+      <button>Error Logs <span id="errorsCount" class="count" title="Recent errors shown"></span></button>
+      <button>Audit Trail <span id="auditsCount" class="count" title="Recent audit records shown"></span></button>
+      <button id="refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M4 19v-6h6M5 9a8 8 0 0 1 14-2l1 4M4 13l1 4a8 8 0 0 0 14-2"/></svg>Refresh</button>
+    </nav>
+    <form id="filter" role="search">
+      <div class="search-field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="search" type="search" aria-label="Search shops" placeholder="Shop, phone or email" maxlength="120">
+      </div>
+      <button>Search</button>
+    </form>
+    <p role="status" id="notice"></p>
+    <div class="glass table-card">
+      <table id="records"><thead id="head"></thead><tbody id="rows"></tbody></table>
+      <p id="empty" hidden>No results.</p>
+    </div>
+  </section>
 </main>
-<dialog id="editor">
+<dialog id="editor" class="glass" aria-labelledby="heading">
 <form id="change">
 <h2 id="heading"></h2><p id="target"></p>
 <div id="details">
@@ -73,7 +87,7 @@ td:first-child{min-width:190px}th{color:#52647a;font-size:13px}td button{font-si
 <label>Reason for intervention<textarea id="reason" minlength="3" maxlength="160" required></textarea></label>
 <small>Exclude personal details, PINs and secrets. This note is saved in the audit trail.</small>
 <p role="alert" id="problem"></p>
-<div class="row between"><button type="button" id="cancel">Cancel</button><button class="primary" id="apply">Save</button></div>
+<div class="dialog-actions"><button type="button" id="cancel">Cancel</button><button class="primary" id="apply">Save</button></div>
 </form>
 </dialog>
 <script src="./admin.js"></script>

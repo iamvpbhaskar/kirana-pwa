@@ -9,7 +9,7 @@ if (api.protocol !== "https:" || api.origin + "/" !== api.href || api.username |
 }
 const out = path.join(__dirname, "dist");
 fs.mkdirSync(out, { recursive: true });
-for (const asset of ["index.html", "admin.html", "admin.js", "languages.js", "app.css", "manifest.json", "sw.js", "icon-192.png", "icon-512.png"]) {
+for (const asset of ["index.html", "admin.html", "admin.css", "admin.js", "languages.js", "app.css", "manifest.json", "sw.js", "icon-192.png", "icon-512.png"]) {
   fs.copyFileSync(path.join(__dirname, asset), path.join(out, asset));
 }
 fs.writeFileSync(path.join(out, "config.js"), "window.RENDER_API_URL = " + JSON.stringify(api.origin) + ";\n");
