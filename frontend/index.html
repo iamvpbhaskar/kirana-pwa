@@ -140,6 +140,13 @@
       </div>
       <button class="link contact" type="button" data-t="contact" onclick="location.href=developerMail()"></button>
     </div>
+    <div id="authDock" class="dock nav-only" hidden>
+      <nav>
+        <button type="button" onclick="switchFromSettings('ledger')"><svg aria-hidden="true"><use href="#book"/></svg><span data-t="ledger"></span></button>
+        <button type="button" onclick="switchFromSettings('customers')"><svg aria-hidden="true"><use href="#people"/></svg><span data-t="customers"></span></button>
+        <button type="button" id="authSettingsTab" aria-current="page" aria-pressed="true"><svg aria-hidden="true"><use href="#gear"/></svg><span data-t="settings"></span></button>
+      </nav>
+    </div>
   </section>
 </main>
 <dialog id="entryModal">
@@ -242,6 +249,7 @@
       authMode = mode;
       const signedIn = !!session;
       el("authTitle").textContent = t(signedIn ? "settings" : mode);
+      el("authDock").hidden = !signedIn;
       el("soundSetting").hidden = !signedIn;
       el("soundToggle").checked = soundEnabled;
       el("switchShop").hidden = el("activeShop").hidden = !signedIn;
@@ -526,6 +534,11 @@
       clearFilters();
       animateNode(el("customerList"));
       window.scrollTo(0, 0);
+    }
+
+    function switchFromSettings(next) {
+      el("authModal").hidden = true;
+      viewTab(next);
     }
 
     function setCustomerFilter(next) {
