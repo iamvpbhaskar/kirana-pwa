@@ -67,8 +67,8 @@ test("replica set: shop isolation, private support, atomic migration and recover
     assert.equal(res.status, status, result.error);
     return result;
   }
-  const a = { phone: "9000000001", email: "a@example.org", shopName: "Shop A", pin: "0123" };
-  const b = { phone: "9000000002", email: "b@example.org", shopName: "Shop B", pin: "4567" };
+  const a = { phone: "9000000001", email: "a@example.org", shopName: "Shop A", pin: "0123", language: "hi" };
+  const b = { phone: "9000000002", email: "b@example.org", shopName: "Shop B", pin: "4567", preferredLanguage: "en" };
   const entry = { phone: "9000000003", clientEntryId: "same-id-for-both-shops", type: "UDHAAR", amount: 80 };
   const first = await call("auth/register", a, null, 201);
   await call("customers/entry", { ...entry, name: "First", items: "private groceries" }, first.token);
@@ -82,8 +82,14 @@ test("replica set: shop isolation, private support, atomic migration and recover
   }
   await call("auth/register", { ...a, phone: "9000000004", email: "A@example.org" }, null, 409);
   await call("auth/register", { ...b, email: "new@example.org" }, null, 409);
-  await call("auth/login", b);
-  const unknown = await call("auth/login", { ...b, phone: "9000000099", email: "missing@example.org" }, null, 401);
+  const signedIn = await call("auth/login", { email: "  B@EXAMPLE.ORG  ", pin: b.pin });
+  assert.equal(signedIn.shopkeeper.phone, b.phone);
+  assert.equal(signedIn.shopkeeper.preferredLanguage, "en");
+  await call("shopkeeper/language", { preferredLanguage: "hi" }, null, 401);
+  await call("shopkeeper/language", { preferredLanguage: "invalid" }, signedIn.token, 400);
+  await call("shopkeeper/language", { preferredLanguage: "hinglish", phone: a.phone }, signedIn.token);
+  assert.equal((await Shopkeeper.findOne({ phone: a.phone })).preferredLanguage, "hi");
+  const unknown = await call("auth/login", { email: "missing@example.org", pin: b.pin }, null, 401);
   assert.equal(unknown.errorCode, "USER_NOT_REGISTERED");
   assert.equal(unknown.message, "User is not registered");
   const generic = { ok: true, message: "If an account matches, a reset link has been sent." };
@@ -103,7 +109,8 @@ test("replica set: shop isolation, private support, atomic migration and recover
   assert.equal(mail, null);
   await call("auth/reset-pin", reset, null, 400);
   await call("customers", undefined, second.token, 401);
-  await call("auth/login", { ...b, pin: reset.newPin });
+  const afterReset = await call("auth/login", { email: b.email, pin: reset.newPin });
+  assert.equal(afterReset.shopkeeper.preferredLanguage, "hinglish");
   const changed = await Shopkeeper.findOne({ phone: b.phone });
   assert.equal(changed.resetTokenExpiresAt, undefined);
   assert.ok(!changed.resetTokenHash);
@@ -136,11 +143,12 @@ test("replica set: shop isolation, private support, atomic migration and recover
   await admin(root + "/account", 409, { email: b.email, phone, reason });
   assert.equal((await call("customers", undefined, first.token)).length, 1);
   await admin(root + "/account", 200, { phone, reason, preferredLanguage: "hi" });
-  const oldPhone = await call("auth/login", a, null, 401);
-  assert.equal(oldPhone.errorCode, "USER_NOT_REGISTERED");
+  const oldPhone = await call("auth/login", { email: a.email, pin: a.pin, phone: b.phone });
+  assert.equal(oldPhone.shopkeeper.phone, phone);
+  assert.equal(oldPhone.shopkeeper.id, first.shopkeeper.id);
   await call("customers", undefined, first.token, 401);
   await call("customers/entry", entry, first.token, 401);
-  const migrated = await call("auth/login", { ...a, phone });
+  const migrated = await call("auth/login", { email: a.email, pin: a.pin });
   assert.equal((await call("customers", undefined, migrated.token))[0].balance, 80);
   assert.equal(await Customer.countDocuments({ shopkeeperPhone: a.phone }), 0);
   const directory = await admin("shops?q=" + phone);
@@ -168,15 +176,20 @@ test("replica set: shop isolation, private support, atomic migration and recover
   assert.equal((await Shopkeeper.findById(first.shopkeeper.id)).status, "active");
   const enabled = await call("auth/login", { ...a, phone });
   assert.ok(enabled.token);
-  const incorrect = await call("auth/login", { ...a, phone, pin: "9999" }, null, 401);
-  assert.equal(incorrect.code, "INVALID_CREDENTIALS");
-  assert.equal(incorrect.errorCode, "INVALID_CREDENTIALS");
-  assert.equal(incorrect.message, "Invalid phone, email, or PIN");
+  await Shopkeeper.updateOne({ phone }, { $set: { failedLogins: 4 } });
+  const incorrect = await call("auth/login", { email: a.email, pin: "9999" }, null, 401);
+  assert.equal(incorrect.code, "INVALID_PIN");
+  assert.equal(incorrect.errorCode, "INVALID_PIN");
+  assert.equal(incorrect.message, "Invalid PIN");
+  const locked = await call("auth/login", { email: a.email, pin: a.pin }, null, 429);
+  assert.equal(locked.code, "LOGIN_LOCKED");
   await admin(root + "/status", 200, { status: "disabled", reason });
   await call("customers/entry", entry, enabled.token, 401);
   await admin(root + "/status", 200, { status: "active", reason });
   await call("customers", undefined, enabled.token, 401);
   await Shopkeeper.collection.updateOne({ phone }, { $unset: { email: 1 } });
+  const legacy = await call("auth/login", { email: process.env.SHOPKEEPER_DEFAULT_EMAIL, phone, pin: a.pin }, null, 401);
+  assert.equal(legacy.errorCode, "USER_NOT_REGISTERED");
   await admin(root + "/reset-pin", 200, { reason });
   assert.equal(mail.to, process.env.SHOPKEEPER_DEFAULT_EMAIL);
   mail = null;

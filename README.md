@@ -4,7 +4,9 @@ Each shop uses its own ledger in the shared MongoDB database `kirana_khata`. Sho
 
 ## Shop onboarding
 
-Open the shared HTTPS link, choose Hinglish, Hindi or English, then select **Register Shop**. Enter shop name, ten-digit phone, email and four-digit PIN. Existing shops select **Login**. Use **Account > Switch Shop / Logout** on a shared phone. Language persists across shops. Voice uses Hindi (India) in all languages. Review each proposed entry before saving.
+Open the shared HTTPS link and choose **Register Shop**. Enter the shop name, ten-digit contact phone, email, four-digit PIN and preferred language. For **Login**, use the registered email and PIN only. Login restores the shop’s language. Settings shows the contact number and lets you change language or log out. Offline language changes sync when you reconnect.
+
+The API ignores any phone supplied at login. Five failed PIN attempts lock the account for 15 minutes. Legacy accounts with no email need a verified, unique email added through Admin before signing in. The default recovery address cannot identify a shop.
 
 ## Local checks
 

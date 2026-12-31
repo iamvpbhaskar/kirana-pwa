@@ -37,12 +37,8 @@ app.use((req, res, next) => {
 });
 const phoneOK = value => typeof value === "string" && /^\d{10}$/.test(value);
 const emailOK = value => typeof value === "string" && value.length <= 254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(value.trim());
-function recoveryFilter(phone, email) {
-  const normalized = email.trim().toLowerCase();
-  return normalized === fallbackEmail
-    ? { phone, $or: [{ email: normalized }, { email: null }, { email: "" }] }
-    : { phone, email: normalized };
-}
+const normalizeEmail = email => email.trim().toLowerCase();
+const shopLanguages = ["hinglish", "hi", "en"];
 const pinOK = value => typeof value === "string" && /^\d{4}$/.test(value);
 const bad = (res, message) => res.status(400).json({ error: message });
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -53,7 +49,7 @@ const shopkeeperSchema = new mongoose.Schema({
   email: { type: String, required: true, lowercase: true, trim: true, validate: emailOK },
   pinHash: { type: String, required: true },
   status: { type: String, enum: ["active", "disabled"], default: "active" },
-  preferredLanguage: { type: String, enum: ["hinglish", "hi", "en"], default: "hinglish" },
+  preferredLanguage: { type: String, enum: shopLanguages, default: "hinglish" },
   lastActiveAt: Date,
   authVersion: { type: Number, default: 0 },
   failedLogins: { type: Number, default: 0 },
@@ -63,7 +59,7 @@ const shopkeeperSchema = new mongoose.Schema({
   resetTokenExpiresAt: Date,
   resetRequestedAt: Date,
 }, { timestamps: true });
-// Legacy shops without an email can still recover via the configured fallback.
+// Only admin-assisted recovery can use the fallback for legacy shops without an email.
 shopkeeperSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: "string", $gt: "" } } });
 const entrySchema = new mongoose.Schema({
   clientEntryId: String,
@@ -89,7 +85,7 @@ function sessionFor(shop) {
   const payload = Buffer.from(JSON.stringify({ sub: String(shop._id), phone: shop.phone, version: shop.authVersion || 0, exp: expiresAt })).toString("base64url");
   const signature = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("base64url");
   return { ok: true, token: `${payload}.${signature}`, expiresAt,
-    shopkeeper: { id: String(shop._id), preferredLanguage: shop.preferredLanguage, shopName: shop.shopName, phone: shop.phone, email: shop.email || fallbackEmail } };
+    shopkeeper: { id: String(shop._id), preferredLanguage: shop.preferredLanguage, shopName: shop.shopName, phone: shop.phone, email: shop.email } };
 }
 const authenticate = route(async (req, res, next) => {
   const authorization = req.get("Authorization") || "";
@@ -133,9 +129,12 @@ app.use("/api/auth", (req, res, next) => {
 app.get("/api/health", (req, res) => res.json({ ok: true, service: "Kirana Khata API" }));
 app.post("/api/auth/register", route(async (req, res) => {
   const { phone, email, pin, shopName } = req.body;
+  const preferredLanguage = req.body.preferredLanguage ?? req.body.language;
   if (!phoneOK(phone) || !emailOK(email) || !pinOK(pin)) return bad(res, "Use a 10-digit phone, a valid email and a 4-digit PIN.");
   if (typeof shopName !== "string" || !shopName.trim() || shopName.length > 100) return bad(res, "Invalid shop name.");
-  const shop = await Shopkeeper.create({ phone, preferredLanguage: req.body.language || "hinglish", lastActiveAt: new Date(), email: email.trim().toLowerCase(), shopName: shopName.trim(), pinHash: await bcrypt.hash(pin, 12) });
+  if (!shopLanguages.includes(preferredLanguage)) return bad(res, "Select a preferred language.");
+  const shop = await Shopkeeper.create({ phone, preferredLanguage, lastActiveAt: new Date(),
+    email: normalizeEmail(email), shopName: shopName.trim(), pinHash: await bcrypt.hash(pin, 12) });
   res.status(201).json(sessionFor(shop));
 }));
 function loginDenied(res, shop) {
@@ -145,27 +144,38 @@ function loginDenied(res, shop) {
   if (shop?.lockedUntil > new Date()) {
     return res.status(429).json({ code: "LOGIN_LOCKED", error: "Too many failed attempts. Try again later." });
   }
-  // Report the result of the joint lookup without identifying which field matched.
-  const errorCode = shop ? "INVALID_CREDENTIALS" : "USER_NOT_REGISTERED";
-  const message = shop ? "Invalid phone, email, or PIN" : "User is not registered";
+  const errorCode = shop ? "INVALID_PIN" : "USER_NOT_REGISTERED";
+  const message = shop ? "Invalid PIN" : "User is not registered";
   // Keep code/error for clients still using the previous cached shell.
   return res.status(401).json({ errorCode, message, code: errorCode, error: message });
 }
 app.post("/api/auth/login", route(async (req, res) => {
-  const { phone, email, pin } = req.body;
-  if (!phoneOK(phone) || !emailOK(email) || !pinOK(pin)) return bad(res, "Use a 10-digit phone, a valid email and a 4-digit PIN.");
-  const shop = await Shopkeeper.findOne(recoveryFilter(phone, email));
+  const { email, pin } = req.body;
+  if (!emailOK(email) || !pinOK(pin)) return bad(res, "Use a valid email and a 4-digit PIN.");
+  const shop = await Shopkeeper.findOne({ email: normalizeEmail(email) });
   if (!shop || shop.status === "disabled" || shop.lockedUntil > new Date()) return loginDenied(res, shop);
   // A support action can change the account while bcrypt is running.
   const current = { ...ownerFilter(shop), $or: [{ lockedUntil: null }, { lockedUntil: { $lte: new Date() } }] };
   if (!await bcrypt.compare(pin, shop.pinHash)) {
-    const failed = await Shopkeeper.findOneAndUpdate(current, { $inc: { failedLogins: 1 } }, { new: true });
-    if (failed?.failedLogins >= 5) await Shopkeeper.updateOne({ ...current, failedLogins: { $gte: 5 } }, { $set: { lockedUntil: new Date(Date.now() + 15 * 60 * 1000), failedLogins: 0 } });
+    // Count and lock in one write, including when requests arrive concurrently.
+    const failures = { $add: [{ $ifNull: ["$failedLogins", 0] }, 1] };
+    const lock = { $gte: [failures, 5] };
+    const failed = await Shopkeeper.findOneAndUpdate(current, [{ $set: {
+      failedLogins: { $cond: [lock, 0, failures] },
+      lockedUntil: { $cond: [lock, { $add: ["$$NOW", 15 * 60 * 1000] }, "$$REMOVE"] },
+    } }], { new: false });
     return loginDenied(res, failed || await Shopkeeper.findById(shop._id));
   }
   const result = await Shopkeeper.updateOne(current, { $set: { failedLogins: 0, lastActiveAt: new Date() }, $unset: { lockedUntil: 1 } });
   if (!result.matchedCount) return loginDenied(res, await Shopkeeper.findById(shop._id));
   res.json(sessionFor(shop));
+}));
+app.post("/api/shopkeeper/language", authenticate, route(async (req, res) => {
+  const { preferredLanguage } = req.body;
+  if (!shopLanguages.includes(preferredLanguage)) return bad(res, "Select a preferred language.");
+  const result = await Shopkeeper.updateOne(ownerFilter(req.shop), { $set: { preferredLanguage } });
+  if (!result.matchedCount) return res.status(401).json({ error: "Sign in again." });
+  res.json({ ok: true, preferredLanguage });
 }));
 function configured() {
   if (!smtp.requested()) return Boolean(process.env.RESET_WEBHOOK_URL && process.env.RESET_WEBHOOK_SECRET);

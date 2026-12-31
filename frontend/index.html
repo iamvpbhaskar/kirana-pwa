@@ -127,6 +127,7 @@
         <div class="shop-info">
           <div id="activeShop"></div>
           <div class="shop-sub">दुकानदार • Active Shop</div>
+          <div id="shopPhone" class="shop-sub"></div>
         </div>
       </div>
       <form id="accountForm" novalidate onsubmit="event.preventDefault();submitAccount()">
@@ -142,8 +143,8 @@
           <input id="confirmPin" type="password" inputmode="numeric" maxlength="4" oninput="digits(this)" autocomplete="new-password" data-ph="confirmPin">
         </label>
       </form>
-      <label class="language-field"><span id="langFieldLabel" data-t="preferredLanguage"></span>
-        <select id="langSelect" onchange="setLanguage(this.value)"><option value="hi">हिंदी</option><option value="hinglish">Hinglish</option><option value="en">English</option></select>
+      <label id="languageField" class="language-field"><span id="langFieldLabel" data-t="preferredLanguage"></span>
+        <select id="langSelect" onchange="chooseLanguage(this.value)"><option value="hi">हिंदी</option><option value="hinglish">Hinglish</option><option value="en">English</option></select>
       </label>
       <label id="soundSetting" class="toggle" hidden>
         <span id="soundLabelText" data-t="soundLabel"></span>
@@ -266,6 +267,33 @@
       render();
     }
 
+    // Only explicit Settings changes write to the account. Keep offline edits scoped to this shop.
+    const languageUpdates = new Set();
+    function languageKey() {
+      return "kirana_language_pending:" + API_BASE + ":" + session.shopkeeper.id;
+    }
+    function chooseLanguage(value) {
+      if (!languages.includes(value)) return;
+      setLanguage(value);
+      if (!session) return;
+      localStorage.setItem(languageKey(), value);
+      return syncLanguage();
+    }
+    async function syncLanguage() {
+      if (!session || !navigator.onLine) return;
+      const key = languageKey();
+      const value = localStorage.getItem(key);
+      if (!languages.includes(value) || languageUpdates.has(key)) return;
+      languageUpdates.add(key);
+      try {
+        await apiRequest("/api/shopkeeper/language", { preferredLanguage: value });
+        if (localStorage.getItem(key) === value) localStorage.removeItem(key);
+      } catch { /* Retry on reconnect or the next sign-in. */ }
+      finally { languageUpdates.delete(key); }
+      const next = localStorage.getItem(key);
+      if (next && next !== value && session && languageKey() === key) return syncLanguage();
+    }
+
     function togglePin(visible = el("authPin").type === "password") {
       el("authPin").type = visible ? "text" : "password";
       el("eyeButton").setAttribute("aria-pressed", String(visible));
@@ -309,7 +337,9 @@
       el("contactLink").textContent = t(mode === "login" ? "support" : "contact");
       el("settingsSupport").hidden = !signedIn;
       const shop = session?.shopkeeper;
-      el("activeShop").textContent = shop ? toTitleCase(shop.shopName?.trim() || shop.phone) : "";
+      el("activeShop").textContent = shop ? toTitleCase(shop.shopName?.trim() || t("shop")) : "";
+      el("shopPhone").textContent = shop ? t("registeredPhone") + " · " + shop.phone : "";
+      el("languageField").hidden = !signedIn && mode === "login";
       el("langFieldLabel").textContent = signedIn ? "Preferred Language / भाषा" : t("preferredLanguage");
       el("soundLabelText").textContent = signedIn ? "Subtle entry & sync sound / ध्वनि संकेत" : t("soundLabel");
       el("authTabs").hidden = el("accountForm").hidden = el("authSubmit").hidden = signedIn;
@@ -320,7 +350,7 @@
       el("pinLabel").textContent = el("authPin").placeholder = t(mode === "reset" ? "newPin" : "pin");
       el("authPin").autocomplete = mode === "login" ? "current-password" : "new-password";
       togglePin(el("authPin").type === "text");
-      el("phoneField").hidden = mode === "forgot" || mode === "reset";
+      el("phoneField").hidden = el("authPhone").disabled = mode !== "register";
       el("emailField").hidden = mode === "reset";
       el("confirmField").hidden = mode !== "reset";
       el("forgotButton").hidden = signedIn || mode !== "login";
@@ -349,13 +379,13 @@
     function authError(error) {
       const recovery = authMode === "forgot" || authMode === "reset";
       const messages = {
-        400: authMode === "reset" ? "invalidCode" : "invalid",
+        400: authMode === "reset" ? "invalidCode" : authMode === "login" ? "invalidLogin" : "invalid",
         401: "credentials", 403: "disabled", 409: "duplicate", 429: "wait",
         503: recovery ? "unavailable" : "serviceError"
       };
       const issue = error.network ? (preview ? "previewConnection" : "failed")
         : authMode === "login" && error.code === "USER_NOT_REGISTERED" ? "unregistered"
-        : authMode === "login" && error.code === "INVALID_CREDENTIALS" ? "credentials"
+        : authMode === "login" && error.code === "INVALID_PIN" ? "invalidPin"
         : error.code === "LOGIN_LOCKED" ? "locked"
         : messages[error.status] || "serviceError";
       authNotice(issue);
@@ -933,33 +963,35 @@
       render();
     }
 
-    function credentials() {
-      return { phone: document.getElementById("authPhone").value.trim(), email: document.getElementById("authEmail").value.trim().toLowerCase(), pin: document.getElementById("authPin").value };
+    function accountEmail() {
+      return el("authEmail").value.trim().toLowerCase();
     }
 
     async function authenticateShop(action) {
       if (syncing || savingEntry) return authNotice("wait");
       if (authenticating) return;
       const epoch = generation;
-      const body = credentials();
-      if (action === "register") body.language = language;
-      if (!document.getElementById("authEmail").value.trim() || !document.getElementById("authEmail").checkValidity()) return authError({ status: 400 });
+      const body = { email: accountEmail(), pin: el("authPin").value };
+      if (!body.email || !el("authEmail").checkValidity() || !/^\d{4}$/.test(body.pin)) return authError({ status: 400 });
       if (action === "register") {
+        body.language = language;
+        body.phone = el("authPhone").value.trim();
+        if (!/^\d{10}$/.test(body.phone)) return authError({ status: 400 });
         body.shopName = document.getElementById("authShopName").value.trim();
         if (!body.shopName) return authNotice("shopRequired");
       }
       const base = API_BASE;
-      if (!/^\d{10}$/.test(body.phone) || !/^\d{4}$/.test(body.pin)) return authError({ status: 400 });
       try {
         authenticating = true;
         const data = await apiRequest("/api/auth/" + action, body, false);
         if (generation !== epoch || API_BASE !== base) return;
-        if (!data.shopkeeper?.id || !data.token) throw new Error();
+        if (!data.shopkeeper?.id || !/^\d{10}$/.test(data.shopkeeper.phone) || !data.token) throw new Error();
         session = { token: data.token, expiresAt: data.expiresAt, shopkeeper: data.shopkeeper, apiBase: API_BASE };
         localStorage.setItem("shopkeeperSession", JSON.stringify(session));
         SHOPKEEPER_PHONE = data.shopkeeper.phone;
         resetShopView();
-
+        setLanguage(localStorage.getItem(languageKey()) || session.shopkeeper.preferredLanguage || language);
+        syncLanguage();
         closeAuthModal();
         if (window.history) history.replaceState(null, "", "/");
         retryPendingQueue();
@@ -1004,7 +1036,7 @@
     }
 
     async function forgotPin() {
-      const { email } = credentials();
+      const email = accountEmail();
       if (!email || !el("authEmail").checkValidity()) return authNotice("emailRequired");
       try {
         await apiRequest("/api/auth/forgot-pin", { email }, false);
@@ -1057,7 +1089,7 @@
     window.addEventListener("pagehide", clearSplashTimer);
     document.getElementById("searchInput").addEventListener("input", render);
     document.getElementById("dateFilter").addEventListener("change", render);
-    window.addEventListener("online", () => { retryPendingQueue(); });
+    window.addEventListener("online", () => { retryPendingQueue(); syncLanguage(); });
     window.addEventListener("storage", event => {
       if (event.key === "kiranaLanguage" && event.newValue) {
         setLanguage(event.newValue);
@@ -1070,6 +1102,7 @@
     setInterval(retryPendingQueue, 30000);
     setLanguage(language);
     resetShopView();
+    syncLanguage();
     if (resetToken !== null) {
       dismissSplash();
       openAuthModal("reset");

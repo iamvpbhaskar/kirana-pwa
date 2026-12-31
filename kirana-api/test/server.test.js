@@ -58,15 +58,25 @@ test("HTTP validation, account isolation, retry safety, reset and sanitized fail
     Object.assign(shop, fields);
     return shop;
   });
-  const registered = await request("/api/auth/register", { shopName: "First Shop", phone: shop.phone, email: shop.email, pin: "1234" });
+  const registration = { shopName: "First Shop", phone: shop.phone, email: shop.email, pin: "1234", language: "hi" };
+  for (const missing of ["phone", "email", "shopName", "pin", "language"]) {
+    assert.equal((await request("/api/auth/register", { ...registration, [missing]: undefined })).status, 400);
+  }
+  assert.equal((await request("/api/auth/register", { ...registration, language: "unsupported" })).status, 400);
+  const registered = await request("/api/auth/register", registration);
   assert.equal(registered.status, 201);
   assert.ok(registered.data.token);
   assert.equal(registered.data.shopkeeper.pinHash, undefined);
-  t.mock.method(Shopkeeper, "findOne", async () => shop);
+  assert.equal(registered.data.shopkeeper.preferredLanguage, "hi");
+  t.mock.method(Shopkeeper, "findOne", async filter => {
+    assert.deepEqual(filter, { email: shop.email });
+    return shop;
+  });
 
-  assert.equal((await request("/api/auth/login", { phone: shop.phone, email: shop.email, pin: "1234" })).status, 200);
+  assert.equal((await request("/api/auth/login", { email: "  " + shop.email.toUpperCase() + " ", pin: "1234" })).status, 200);
+  assert.equal((await request("/api/auth/login", { email: shop.email, pin: "123" })).status, 400);
   t.mock.method(Shopkeeper, "create", async () => { throw Object.assign(new Error("private database details"), { code: 11000 }); });
-  const duplicate = await request("/api/auth/register", { shopName: "First Shop", phone: shop.phone, email: shop.email, pin: "1234" });
+  const duplicate = await request("/api/auth/register", registration);
   assert.equal(duplicate.status, 409);
   assert.ok(!JSON.stringify(duplicate).includes("private"));
   assert.equal((await request("/api/auth/login", { phone: shop.phone, pin: "1234" })).status, 400);

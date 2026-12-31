@@ -89,12 +89,14 @@ const copy = {
   failed: ["Server se connection nahi hua (shuru hone mein 30–60 sec lag sakte hain). Connection check karke dobara try karein.", "सर्वर से कनेक्शन नहीं हुआ (चालू होने में थोड़ा समय लग सकता है)। कनेक्शन जाँचकर फिर से प्रयास करें।", "Could not reach the server (it may be waking up). Check your connection and try again."],
   duplicate: ["Phone ya email pehle se registered hai. Login karein.", "फ़ोन या ईमेल पहले से पंजीकृत है। लॉग इन करें।", "Phone or email already registered. Try logging in."],
   invalid: ["Phone, email aur PIN check karein.", "फ़ोन, ईमेल और पिन जाँचें।", "Check phone, email and PIN."],
-  disabled: ["Dukaan ka account disabled hai. Neeche Developer se sampark karein.", "दुकान का खाता बंद है। नीचे डेवलपर से संपर्क करें।", "This shop account is disabled. Select Contact Developer below."],
-  credentials: ["Phone, email ya PIN galat hai.", "फ़ोन, ईमेल या पिन गलत है।", "Incorrect phone, email or PIN."],
+  disabled: ["Dukaan ka account disabled hai. Neeche Support chunein.", "दुकान का खाता बंद है। नीचे सहायता चुनें।", "This shop account is disabled. Select Support below."],
+  credentials: ["Email ya PIN galat hai.", "ईमेल या पिन गलत है।", "Incorrect email or PIN."],
+  invalidLogin: ["Sahi email aur 4-digit PIN dalein.", "सही ईमेल और 4 अंकों का पिन डालें।", "Enter a valid email and a 4-digit PIN."],
+  invalidPin: ["PIN galat hai. Dobara try karein.", "पिन गलत है। फिर से कोशिश करें।", "Incorrect PIN. Please try again."],
   unregistered: [
-    "Ye email ya mobile number registered nahi hai. Pehle nayi dukaan register karein.",
-    "यह ईमेल या मोबाइल नंबर रजिस्टर नहीं है। कृपया पहले नयी दुकान रजिस्टर करें।",
-    "This email/phone is not registered. Please register your shop first."
+    "Ye email registered nahi hai. Pehle nayi dukaan register karein.",
+    "यह ईमेल रजिस्टर नहीं है। कृपया पहले नयी दुकान रजिस्टर करें।",
+    "This email is not registered. Please register your shop first."
   ],
   locked: ["Kai baar galat PIN dala gaya. 15 minute baad koshish karein.", "कई बार गलत पिन डाला गया। 15 मिनट बाद प्रयास करें।", "Too many failed attempts. Try again in 15 minutes."],
   serviceError: ["Abhi request poori nahi hui. Thodi der baad try karein.", "अभी अनुरोध पूरा नहीं हो सका। कुछ देर बाद प्रयास करें।", "The service could not complete your request. Please try again later."],

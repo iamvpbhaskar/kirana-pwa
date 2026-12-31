@@ -119,15 +119,53 @@ test("invite language persists before login and URL flags cannot expose develope
   assert.equal(browser(data,"?dev=1").run("API_BASE"), "http://localhost:3000");
 });
 
+test("login sends only normalized email and PIN, then restores shop language and contact", async () => {
+  const { context, data, run } = browser();
+  run('setLanguage("en");openAuthModal("register")');
+  assert.equal(run('el("phoneField").hidden || el("languageField").hidden'), false);
+  run('el("authPhone").value="9000000099";showAuth("login")');
+  assert.ok(run('el("phoneField").hidden && el("authPhone").disabled && el("languageField").hidden'));
+  assert.ok(run('!el("emailField").hidden && !el("pinField").hidden'));
+  const shopkeeper = { id: "owner", phone: "9000000001", shopName: "Test", preferredLanguage: "hi" };
+  let login;
+  context.fetch = async (url, options) => {
+    assert.ok(url.endsWith("/api/auth/login"));
+    login = JSON.parse(options.body);
+    return Response.json({ token: "test", expiresAt: Date.now()+60000, shopkeeper });
+  };
+  await run('el("authEmail").value=" SHOP@Example.ORG ";el("authPin").value="0123";submitAccount()');
+  assert.deepEqual(Object.keys(login).sort(), ["email", "pin"]);
+  assert.ok(login.email === "shop@example.org" && login.pin === "0123");
+  assert.equal(run("SHOPKEEPER_PHONE"), shopkeeper.phone);
+  assert.equal(run("language"), "hi");
+  assert.equal(data.get("kiranaLanguage"), "hi");
+  run("openAuthModal()");
+  assert.equal(run('el("languageField").hidden'), false);
+  assert.ok(run('el("shopPhone").textContent').includes(shopkeeper.phone));
+  await run('chooseLanguage("hinglish")');
+  assert.equal(run('localStorage.getItem(languageKey())'), "hinglish");
+  context.navigator.onLine = true;
+  context.fetch = async (url, options) => {
+    assert.ok(url.endsWith("/api/shopkeeper/language"));
+    assert.deepEqual(JSON.parse(options.body), { preferredLanguage: "hinglish" });
+    assert.ok(options.headers.Authorization === "Bearer test");
+    return Response.json({ ok: true });
+  };
+  await run("syncLanguage()");
+  assert.equal(run("localStorage.getItem(languageKey())"), null);
+  run('logoutShop();openAuthModal()');
+  assert.equal(run('el("shopPhone").textContent'), "");
+});
+
 test("unregistered login renders one localized inline alert and registration link, without a toast", async () => {
   assert.doesNotMatch(html, /loginToast|showToast|toastTimer/i);
   assert.equal(html.match(/id="authMessage" role="alert"/g)?.length, 1);
   assert.equal(html.match(/onsubmit="[^"]*submitAccount\(\)/g)?.length, 1);
   assert.match(html, /id="authBanner"[^>]*>\s*<span id="authMessage"[^>]*><\/span>\s*<a id="registerNow" href="\/register-shop"[^>]*data-t="newShop"/);
   const expected = {
-    en: "This email/phone is not registered. Please register your shop first.",
-    hi: "यह ईमेल या मोबाइल नंबर रजिस्टर नहीं है। कृपया पहले नयी दुकान रजिस्टर करें।",
-    hinglish: "Ye email ya mobile number registered nahi hai. Pehle nayi dukaan register karein.",
+    en: "This email is not registered. Please register your shop first.",
+    hi: "यह ईमेल रजिस्टर नहीं है। कृपया पहले नयी दुकान रजिस्टर करें।",
+    hinglish: "Ye email registered nahi hai. Pehle nayi dukaan register karein.",
   };
   const { context, run } = browser();
   let text = "", announcements = 0, requests = 0;
@@ -135,7 +173,7 @@ test("unregistered login renders one localized inline alert and registration lin
     get: () => text,
     set: value => { text = value; if (value) announcements++; },
   });
-  run('openAuthModal();el("authPhone").value="9000000001";el("authEmail").value="shop@example.org";el("authPin").value="1234"');
+  run('openAuthModal();el("authEmail").value="shop@example.org";el("authPin").value="1234"');
   for (const [language, message] of Object.entries(expected)) {
     run(`setLanguage("${language}")`);
     announcements = requests = 0;
@@ -155,9 +193,9 @@ test("unregistered login renders one localized inline alert and registration lin
   }
   run('setLanguage("en")');
   assert.equal(run('el("authMessage").textContent'), expected.en);
-  context.fetch = async () => Response.json({ errorCode: "INVALID_CREDENTIALS" }, { status: 401 });
+  context.fetch = async () => Response.json({ errorCode: "INVALID_PIN" }, { status: 401 });
   await run("submitAccount()");
-  assert.equal(run('el("authMessage").textContent'), "Incorrect phone, email or PIN.");
+  assert.equal(run('el("authMessage").textContent'), "Incorrect PIN. Please try again.");
   assert.equal(run('el("registerNow").hidden && !el("registerTab").hidden && !el("authSubmit").disabled'), true);
 });
 
@@ -192,7 +230,7 @@ test("worker upgrades refresh only old plain login windows and preserve unrelate
 
 test("login errors are distinct and the same form can retry after re-enabling", async () => {
   const { context, run } = browser();
-  run('setLanguage("en");openAuthModal();el("authPhone").value="9000000001";el("authEmail").value="shop@example.org";el("authPin").value="1234"');
+  run('setLanguage("en");openAuthModal();el("authEmail").value="shop@example.org";el("authPin").value="1234"');
   async function submit(fetch, expected) {
     context.fetch = fetch;
     const pending = run("submitAccount()");
@@ -202,8 +240,8 @@ test("login errors are distinct and the same form can retry after re-enabling", 
     assert.equal(run('el("authSubmit").textContent'), "Login");
     assert.match(run('el("authMessage").textContent'), expected);
   }
-  await submit(async () => Response.json({ code: "SHOP_DISABLED" }, { status: 403 }), /disabled.*Contact Developer/);
-  await submit(async () => Response.json({ error: "Invalid credentials" }, { status: 401 }), /Incorrect phone/);
+  await submit(async () => Response.json({ code: "SHOP_DISABLED" }, { status: 403 }), /disabled.*Support/);
+  await submit(async () => Response.json({ error: "Invalid credentials" }, { status: 401 }), /Incorrect email/);
   await submit(async () => new Response("<html>", { status: 502 }), /service could not/);
   await submit(async () => { throw new TypeError("Failed to fetch"); }, /connection/);
   await submit(async () => { throw new DOMException("timeout", "AbortError"); }, /connection/);
