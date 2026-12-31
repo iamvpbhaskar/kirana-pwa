@@ -12,12 +12,13 @@ function doPost(e) {
     var expires = Date.parse(data.expiresAt);
     if (!isFinite(expires) || expires <= Date.now()) throw new Error();
     var message = data.language === "hi"
-      ? ["पिन रीसेट कोड", "कोड 15 मिनट तक मान्य है। इसे खाते में चिपकाएँ और नया पिन डालें। कोड साझा न करें। अनुरोध नहीं किया तो यह ईमेल अनदेखा करें।"]
+      ? "20 मिनट में नया पिन सेट करें। लिंक साझा न करें। अनुरोध नहीं किया तो यह ईमेल अनदेखा करें।"
       : data.language === "en"
-      ? ["PIN reset code", "Paste this code in Account and enter a new PIN within 15 minutes. Never share the code. Ignore this message if you did not request it."]
-      : ["PIN reset code", "15 minute ke andar Account mein code paste karke naya PIN dalein. Code share na karein. Request nahi ki toh email ignore karein."];
-    var subject = "Kirana Khata - " + message[0];
-    var body = "Kirana Khata ••••" + data.phone.slice(-4) + "\n\n" + data.resetToken + "\n\n" + message[1];
+      ? "Set a new PIN within 20 minutes. Never share this link. Ignore this email if you did not request it."
+      : "20 minute mein naya PIN set karein. Link share na karein. Request nahi ki toh email ignore karein.";
+    var subject = "Kirana Khata - Reset PIN";
+    var link = "https://kiranakhatabook.vercel.app/?resetToken=" + data.resetToken;
+    var body = "Kirana Khata ••••" + data.phone.slice(-4) + "\n\n" + message + "\n\n" + link;
     MailApp.sendEmail(to, subject, body);
     return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {

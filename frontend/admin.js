@@ -3,10 +3,22 @@
   const el = id => document.getElementById(id);
   const tabs = [...document.querySelectorAll("nav button:not(#refresh)")];
   const fields = ["shopName", "phone", "email", "preferredLanguage"];
-  let key = "", overview, shops = [], tab = 0, editing, version = 0;
+  const storageKey = "kiranaAdminSession";
+  const expired = "Session expired — please sign in again";
+  let bearer = "", timer, overview, shops = [], tab = 0, editing, version = 0;
+  function remember(token) {
+    bearer = token;
+    try {
+      if (token) sessionStorage.setItem(storageKey, token);
+      else sessionStorage.removeItem(storageKey);
+    } catch { /* In private mode, keep the fallback in memory. */ }
+  }
   function clear() {
     version++;
-    key = "";
+    clearInterval(timer);
+    remember("");
+    try { sessionStorage.removeItem("adminExpiresAt"); } catch {}
+    el("countdown").textContent = "";
     overview = editing = null;
     shops = [];
     tab = 0;
@@ -16,21 +28,42 @@
     for (const form of document.forms) form.reset();
     for (const id of ["actor","metrics","rows","head","notice","target","problem","error"]) el(id).replaceChildren();
   }
+  function countdown(expiresAt) {
+    try { sessionStorage.setItem("adminExpiresAt", String(expiresAt)); } catch {}
+    clearInterval(timer);
+    function tick() {
+      const left = expiresAt - Date.now();
+      if (left <= 0) {
+        clear();
+        el("error").textContent = expired;
+        return;
+      }
+      el("countdown").textContent = "Session: " + Math.ceil(left / 60000) + "m left";
+    }
+    timer = setInterval(tick, 1000);
+    tick();
+  }
   async function request(path, body) {
     if (!window.RENDER_API_URL) throw Error("Service configuration is unavailable.");
     const generation = version;
     const res = await fetch(window.RENDER_API_URL + "/api/admin/" + path, {
-      cache: "no-store", redirect: "error", credentials: "omit",
-      headers: { "x-admin-key": key, ...(body && { "Content-Type": "application/json" }) },
-      method: !body ? "GET" : path.endsWith("reset-pin") ? "POST" : "PATCH",
+      cache: "no-store", redirect: "error", credentials: "include",
+      signal: AbortSignal.timeout(60000),
+      headers: {
+        ...(bearer && path !== "auth/session" && { Authorization: "Bearer " + bearer }),
+        ...(body && { "Content-Type": "application/json" }),
+      },
+      method: !body ? "GET" : path.startsWith("auth/") || path.endsWith("reset-pin") ? "POST" : "PATCH",
       body: JSON.stringify(body),
     });
-    const data = await res.json();
     if (generation !== version) throw Error("Request cancelled.");
     if (res.status === 401) {
+      if (path === "auth/me" || path === "auth/session") throw Object.assign(Error("Access denied. Check the admin key."), { status: 401 });
       clear();
-      throw Error("Access denied. Check the admin key.");
+      throw Error(expired);
     }
+    const data = await res.json();
+    if (generation !== version) throw Error("Request cancelled.");
     if (!res.ok) throw Error(data.error || "Request failed.");
     return data;
   }
@@ -60,7 +93,7 @@
       el("impact").textContent = ({
         account: "Verify ownership first. Changing the phone moves the shop’s ledger and signs out existing sessions.",
         status: "This signs out existing sessions. Disabled shops cannot log in or sync.",
-        "reset-pin": "Sends a 15-minute code to the registered recovery inbox and revokes current sessions. No PIN is shown here.",
+        "reset-pin": "Sends a 20-minute link to the registered recovery inbox and revokes current sessions. No PIN is shown here.",
       })[path];
       el("problem").textContent = "";
       el("apply").textContent = path === "account" ? "Save changes" : path === "reset-pin" ? "Send reset email" : label;
@@ -122,11 +155,46 @@
       el("error").textContent = err.message;
     } finally { el("refresh").disabled = false; }
   }
+  async function restore() {
+    let hadSession = false;
+    try {
+      bearer = sessionStorage.getItem(storageKey) || "";
+      hadSession = !!bearer || !!sessionStorage.getItem("adminExpiresAt");
+    } catch { bearer = ""; }
+    try {
+      const { expiresAt } = await request("auth/me");
+      countdown(expiresAt);
+      await load();
+    } catch (err) {
+      clear();
+      el("error").textContent = err.status === 401 ? (hadSession ? expired : "") : "Could not verify session. Please sign in.";
+    }
+  }
   el("access").onsubmit = async e => {
     e.preventDefault();
-    key = el("key").value;
+    let apiKey = el("key").value.trim();
     el("key").value = "";
-    await load();
+    if (!/^[\x21-\x7e]+$/.test(apiKey)) {
+      el("error").textContent = "Paste the exact ASCII admin key without extra spaces.";
+      return;
+    }
+    el("signin").disabled = true;
+    try {
+      const exchange = request("auth/session", { apiKey });
+      apiKey = "";
+      const { sessionToken, expiresAt } = await exchange;
+      // Only retain a bearer if this browser blocks the cross-site cookie.
+      try { await request("auth/me"); }
+      catch (err) {
+        if (err.status !== 401) throw err;
+        remember(sessionToken);
+      }
+      countdown(expiresAt);
+      await load();
+    } catch (err) {
+      clear();
+      el("error").textContent = err.message;
+    } finally { el("signin").disabled = false; }
   };
   el("filter").onsubmit = async e => {
     e.preventDefault();
@@ -157,6 +225,24 @@
   tabs.forEach((button, i) => button.onclick = () => { tab = i; render(); });
   el("cancel").onclick = () => el("editor").close();
   el("refresh").onclick = load;
-  el("signout").onclick = clear;
-  window.addEventListener("pagehide", clear);
+  el("signout").onclick = async () => {
+    el("signout").disabled = true;
+    el("dashboard").hidden = true;
+    el("editor").close();
+    try {
+      await request("auth/logout", {});
+      clear();
+    } catch {
+      clear();
+      el("error").textContent = "Could not confirm server sign-out. Close this browser or clear site cookies.";
+    } finally { el("signout").disabled = false; }
+  };
+  window.addEventListener("pagehide", () => {
+    clearInterval(timer);
+    el("identity").hidden = el("dashboard").hidden = el("access").hidden = true;
+    el("editor").close();
+    el("key").value = "";
+  });
+  window.addEventListener("pageshow", event => { if (event.persisted) restore(); });
+  restore();
 })();

@@ -10,19 +10,8 @@ const logSchema = new mongoose.Schema({
 logSchema.index({ kind: 1, timestamp: -1 });
 const AdminLog = mongoose.model("AdminLog", logSchema);
 
-const hash = value => crypto.createHash("sha256").update(value).digest();
 const actorEmail = process.env.ADMIN_EMAIL || "iamved99@gmail.com";
 const key = process.env.ADMIN_API_KEY;
-const expected = key?.trim() && actorEmail === "iamved99@gmail.com" ? hash(key) : null;
-
-function guard(req, res, next) {
-  const supplied = hash(req.get("x-admin-key") || "");
-  if (!expected || !crypto.timingSafeEqual(expected, supplied) || req.get("Authorization")) {
-    return res.status(401).json({ error: "Admin key required." });
-  }
-  next();
-}
-
 // Never copy raw URLs, queries, headers, payloads, exceptions or provider responses.
 function monitor(req, res, next) {
   const area = /^\/api\/(auth|customers|admin)(?:\/|$)/i.exec(req.path)?.[1]?.toLowerCase();
@@ -140,7 +129,7 @@ function mount(app, { Shopkeeper, Customer, route, phoneOK, emailOK, resetFields
           if (token) {
             Object.assign(changes, resetFields(token));
             changed.push("resetRequestedAt");
-          } else update.$unset = { resetTokenHash: 1, resetExpiresAt: 1 };
+          } else update.$unset = { resetTokenHash: 1, resetTokenExpiresAt: 1, resetExpiresAt: 1, resetRequestedAt: 1 };
           if (changes.status === "active") {
             update.$set.failedLogins = 0;
             update.$unset.lockedUntil = 1;
@@ -153,7 +142,10 @@ function mount(app, { Shopkeeper, Customer, route, phoneOK, emailOK, resetFields
         if (err.supportStatus) return res.status(err.supportStatus).json({ error: err.message });
         throw err;
       }
-      if (token && !await deliverReset(updated, token, updated.preferredLanguage, res)) return;
+      if (token && !await deliverReset(updated, token, updated.preferredLanguage)) {
+        res.locals.failure = "email.delivery";
+        return res.status(503).json({ error: "Reset email could not be delivered. Try again later." });
+      }
       res.json({ ok: true });
     });
   }
@@ -161,4 +153,4 @@ function mount(app, { Shopkeeper, Customer, route, phoneOK, emailOK, resetFields
   app.patch("/api/admin/shops/:id/status", intervention("status"));
   app.post("/api/admin/shops/:id/reset-pin", intervention("reset-pin"));
 }
-module.exports = { guard, monitor, mount, AdminLog };
+module.exports = { monitor, mount, AdminLog };

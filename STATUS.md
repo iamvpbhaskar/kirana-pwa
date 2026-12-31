@@ -11,7 +11,7 @@
 - [x] Local admin page and script served successfully. The running API returned 401 without a key, 200 for authenticated overview and shops, and 204 for the admin preflight. The hosted build includes both dashboard files. The worker bypasses the dashboard and admin API.
 - [x] A temporary MongoDB replica set verified wrong/missing keys, bearer-token rejection, reason requirements, phone migration, duplicate-email rollback, retained counts, old-session revocation, disable/re-enable, audit identity, and customer field exclusion. Recovery tests used simulated email delivery for both shop and admin flows and verified fallback for missing addresses.
 - [x] Browser storage tests verified that the same shop retains its queued entries after a phone move and a new owner of the old number sees none.
-- [ ] After HTTPS deployment open /admin.html in a trusted browser. Verify sign-in, search, the three tabs, mandatory reasons and sign-out. Test phone recovery with a disposable shop. Confirm the audit actor and verify real mail reaches that shop's separate inbox. A stolen phone offline cannot be remotely wiped.
+- [ ] After HTTPS deployment open /admin.html in a trusted browser. Verify sign-in, reload within 15 minutes, the expiry prompt, search, the three tabs, mandatory reasons and sign-out. Test phone recovery with a disposable shop. Confirm the audit actor and verify real mail reaches that shop's separate inbox. A stolen phone offline cannot be remotely wiped.
 
 ## Next immediate action
 
@@ -28,4 +28,4 @@ Use a test shop and an inbox you control. Use a fresh browser profile or reload 
 5. [ ] Turn on Airplane Mode. Add a manual credit of 25 to that customer. Check the local confirmation, reload offline and verify 175 with three entries. Voice recognition may need a connection.
 6. [ ] Reconnect with the app open. Allow a cold start and a retry. Sign in from a second browser and confirm the server shows 175 and exactly three entries. Reload twice and verify no duplicates.
 7. [ ] Use **Account > Switch Shop / Logout**. Confirm the ledger disappears. Register a different test shop and check the same customer phone cannot reveal the first shop's history.
-8. [ ] Log out. Select **Login > Forgot PIN** for the first shop. Request an email, check inbox/spam, paste the code and set a new PIN within 15 minutes. Verify the old PIN and reused code fail, then log in with the new PIN and confirm 175.
+8. [ ] Log out. Select **Login > Forgot PIN** for the first shop. Request an email, check inbox/spam, open the link and set a new PIN within 20 minutes. Verify the old PIN and reused link fail, then log in with the new PIN and confirm 175.

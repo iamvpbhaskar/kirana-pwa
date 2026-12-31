@@ -39,15 +39,15 @@ td:first-child{min-width:190px}th{color:#52647a;font-size:13px}td button{font-si
 </head>
 <body>
 <header><div class="row between"><div><small>KIRANA KHATA</small><h1>Shop support</h1></div>
-<div class="row" id="identity" hidden><span id="actor"></span><button id="signout">Sign out</button></div></div></header>
+<div class="row" id="identity" hidden><span id="actor"></span><small id="countdown"></small><button id="signout">Sign out</button></div></div></header>
 <main>
 <aside>Privacy mode: Customer ledgers and Udhaar/Jama entries are inaccessible to Admin.</aside>
 <p role="alert" id="error"></p>
-<form id="access" class="panel" autocomplete="off">
+<form id="access" hidden class="panel" autocomplete="off">
 <h2>Developer access</h2>
 <label>Admin key<input type="password" required id="key" autocomplete="off"></label>
-<p>Access ends when you sign out or reload.</p>
-<button class="primary">Open dashboard</button>
+<p>Your session lasts 15 minutes on this device.</p>
+<button class="primary" id="signin">Open dashboard</button>
 </form>
 <section id="dashboard" hidden>
 <div id="metrics"></div>

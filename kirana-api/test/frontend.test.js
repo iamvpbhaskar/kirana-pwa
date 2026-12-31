@@ -14,6 +14,7 @@ function browser(data = new Map(), search = "") {
     document: { documentElement: {}, querySelectorAll: () => [], getElementById: id => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); }, createElement: element },
     navigator: { onLine: false }, window: { RENDER_API_URL: data.get("testOrigin") || "http://localhost:3000", addEventListener() {} }, crypto, URL, AbortController, setTimeout, clearTimeout, setInterval() {}, alert() {},
   });
+  context.history = context.window.history = { replaceState: (_, __, path) => { context.location.pathname = path; context.location.search = ""; } };
   vm.runInContext(script, context);
   return { context, data, run: source => vm.runInContext(source, context) };
 }
@@ -114,7 +115,7 @@ test("invite language persists before login and URL flags cannot expose develope
   assert.equal(run('el("authSubmit").textContent'), run('copy.register[1]'));
   assert.equal(browser(data).run("language"), "hi");
   run('setLanguage("en");showAuth("forgot")');
-  assert.equal(run('el("authSubmit").textContent'), "Email reset code");
+  assert.equal(run('el("authSubmit").textContent'), "Email reset link");
   assert.equal(browser(data,"?dev=1").run("API_BASE"), "http://localhost:3000");
 });
 
@@ -154,4 +155,31 @@ test("pending entries follow the shop ID across a phone move and stay hidden on 
   activate("old", "7777777777");
   assert.equal(run("currentPending().length"), 1);
   assert.equal(run("customers[0].balance"), 75);
+});
+
+test("email-only recovery and reset deep link clear the URL and return to login", async () => {
+  const first = browser();
+  first.context.fetch = async (url, options) => {
+    assert.ok(url.endsWith("/api/auth/forgot-pin"));
+    assert.deepEqual(JSON.parse(options.body), { email: "shop@example.org" });
+    return Response.json({ ok: true });
+  };
+  await first.run('setLanguage("en");openAuthModal("forgot");el("authEmail").value="shop@example.org";submitAccount()');
+  assert.equal(first.run('el("phoneField").hidden && !el("authSubmit").disabled && authIssue === "sent"'), true);
+  const token = crypto.randomBytes(32).toString("hex");
+  const { run, context, data } = browser(first.data, "?resetToken=" + token);
+  assert.equal(run('authMode === "reset" && !el("confirmField").hidden && el("emailField").hidden'), true);
+  assert.equal(context.location.search, "");
+  assert.ok(!JSON.stringify([...data]).includes(token));
+  await run('el("authPin").value="1234";el("confirmPin").value="1235";submitAccount()');
+  assert.equal(run("authIssue"), "pinMismatch");
+  context.fetch = async (url, options) => {
+    assert.ok(url.endsWith("/api/auth/reset-pin"));
+    const body = JSON.parse(options.body);
+    assert.ok(body.token === token && body.newPin === "1234");
+    return Response.json({ ok: true });
+  };
+  await run('el("confirmPin").value=el("authPin").value;submitAccount()');
+  assert.equal(run('authMode === "login" && authIssue === "changed" && !resetToken && !el("authSubmit").disabled'), true);
+  assert.equal(context.location.pathname, "/login-shop");
 });

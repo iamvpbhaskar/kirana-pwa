@@ -6,8 +6,8 @@ const path = require("node:path");
 const os = require("node:os");
 const mongoose = require("mongoose");
 process.env.SESSION_SECRET = require("node:crypto").randomBytes(32).toString("hex");
-process.env.RESET_WEBHOOK_URL = "https://example.invalid/reset";
-process.env.RESET_WEBHOOK_SECRET = "local-test";
+Object.assign(process.env, { SMTP_HOST: "smtp.example.org", SMTP_PORT: "465", SMTP_USER: "test",
+  SMTP_PASS: require("node:crypto").randomBytes(16).toString("hex"), SMTP_FROM: "from@example.org" });
 process.env.ADMIN_API_KEY = require("node:crypto").randomBytes(32).toString("hex");
 process.env.ADMIN_EMAIL = process.env.SHOPKEEPER_DEFAULT_EMAIL = "iamved99@gmail.com";
 const { app, Shopkeeper, Customer } = require("../server");
@@ -45,11 +45,18 @@ test("replica set: shop isolation, private support, atomic migration and recover
   const http = fetch;
   let mail;
   let failEmail = false;
-  t.mock.method(global, "fetch", async (_, options) => {
-    mail = JSON.parse(options.body);
+  t.mock.method(require("../smtpMailer"), "sendMail", async message => {
+    mail = message;
     if (failEmail) throw Error("sensitive provider detail");
-    return Response.json({ ok: true });
   });
+  async function waitForMail() {
+    for (let i = 0; i < 100 && !mail; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.ok(mail);
+    const token = mail.text.split("?resetToken=")[1];
+    assert.ok(/^[a-f0-9]{64}$/.test(token));
+    assert.ok(mail.html.includes("https://kiranakhatabook.vercel.app/?resetToken=" + token));
+    return token;
+  }
   async function call(route, body, token, status = 200) {
     const res = await http("http://127.0.0.1:" + server.address().port + "/api/" + route, {
       method: body ? "POST" : "GET",
@@ -76,10 +83,32 @@ test("replica set: shop isolation, private support, atomic migration and recover
   await call("auth/register", { ...a, phone: "9000000004", email: "A@example.org" }, null, 409);
   await call("auth/register", { ...b, email: "new@example.org" }, null, 409);
   await call("auth/login", b);
-  await call("auth/forgot-pin", { phone: b.phone, email: a.email });
-  assert.equal(mail, undefined);
-  await call("auth/forgot-pin", { phone: b.phone, email: b.email });
+  const generic = { ok: true, message: "If an account matches, a reset link has been sent." };
+  assert.deepEqual(await call("auth/forgot-pin", { email: "unknown@example.org" }), generic);
+  assert.deepEqual(await call("auth/forgot-pin", { phone: b.phone, email: a.email }), generic);
+  assert.deepEqual(await call("auth/forgot-pin", { email: b.email }), generic);
+  const token = await waitForMail();
   assert.equal(mail.to, b.email);
+  const pending = await Shopkeeper.findOne({ phone: b.phone });
+  assert.ok(pending.resetTokenHash === require("node:crypto").createHash("sha256").update(token).digest("hex"));
+  assert.equal(pending.resetTokenExpiresAt - pending.resetRequestedAt, 1200000);
+  mail = null;
+  assert.deepEqual(await call("auth/forgot-pin", { identifier: b.phone }), generic);
+  const reset = { token, newPin: "3456" };
+  await call("auth/reset-pin", { ...reset, newPin: "123" }, null, 400);
+  await call("auth/reset-pin", reset);
+  assert.equal(mail, null);
+  await call("auth/reset-pin", reset, null, 400);
+  await call("customers", undefined, second.token, 401);
+  await call("auth/login", { ...b, pin: reset.newPin });
+  const changed = await Shopkeeper.findOne({ phone: b.phone });
+  assert.equal(changed.resetTokenExpiresAt, undefined);
+  assert.ok(!changed.resetTokenHash);
+  await Shopkeeper.updateOne({ phone: b.phone }, { $unset: { resetRequestedAt: 1 } });
+  await call("auth/forgot-pin", { identifier: b.phone });
+  const expired = await waitForMail();
+  await Shopkeeper.updateOne({ phone: b.phone }, { resetTokenExpiresAt: new Date(Date.now() - 1) });
+  await call("auth/reset-pin", { ...reset, token: expired }, null, 400);
   const admin = async (path, status = 200, body, headers = { "x-admin-key": process.env.ADMIN_API_KEY }) => {
     const response = await http("http://127.0.0.1:" + server.address().port + "/api/admin/" + path, {
       method: !body ? "GET" : path.endsWith("reset-pin") ? "POST" : "PATCH",
@@ -145,14 +174,13 @@ test("replica set: shop isolation, private support, atomic migration and recover
   await admin(root + "/reset-pin", 200, { reason });
   assert.equal(mail.to, process.env.SHOPKEEPER_DEFAULT_EMAIL);
   mail = null;
-  await call("auth/forgot-pin", { phone, email: process.env.SHOPKEEPER_DEFAULT_EMAIL });
-  assert.equal(mail.to, process.env.SHOPKEEPER_DEFAULT_EMAIL);
+  assert.deepEqual(await call("auth/forgot-pin", { phone, email: process.env.SHOPKEEPER_DEFAULT_EMAIL }), generic);
   failEmail = true;
   await admin(root + "/reset-pin", 503, { reason });
   assert.equal((await Shopkeeper.findById(first.shopkeeper.id)).resetTokenHash, undefined);
   const logs = await require("../admin").AdminLog.find().lean();
   const serialized = JSON.stringify(logs);
-  for (const value of [mail.resetToken, process.env.ADMIN_API_KEY, process.env.SESSION_SECRET,
+  for (const value of [token, expired, process.env.ADMIN_API_KEY, process.env.SESSION_SECRET,
     "sensitive provider detail", entry.phone, first.token, "private groceries"]) {
     assert.equal(serialized.includes(value), false);
   }

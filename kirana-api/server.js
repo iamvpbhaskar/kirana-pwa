@@ -11,10 +11,14 @@ if (!SESSION_SECRET || Buffer.byteLength(SESSION_SECRET) < 32) {
   throw new Error("Set SESSION_SECRET to a random secret of at least 32 bytes in .env");
 }
 const admin = require("./admin");
+const adminSession = require("./adminSession");
+const smtp = require("./smtpMailer");
 const app = express();
 app.disable("x-powered-by");
 const allowedOrigins = (process.env.FRONTEND_ORIGIN || "").split(",")
   .map(origin => origin.trim().replace(/\/$/, "")).filter(Boolean);
+if (process.env.RENDER === "true") app.set("trust proxy", 1);
+allowedOrigins.push("https://kiranakhatabook.vercel.app");
 app.use(cors({
   origin: allowedOrigins,
   credentials: true,
@@ -22,15 +26,15 @@ app.use(cors({
 }));
 app.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 app.use(admin.monitor);
-app.use("/api/admin", admin.guard);
 app.use(express.json({ limit: "16kb" }));
+const route = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+adminSession.mount(app, route, allowedOrigins);
 app.use((req, res, next) => {
   if (req.method === "POST" && (!req.body || typeof req.body !== "object" || Array.isArray(req.body))) {
     return res.status(400).json({ error: "A JSON object is required." });
   }
   next();
 });
-const route = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const phoneOK = value => typeof value === "string" && /^\d{10}$/.test(value);
 const emailOK = value => typeof value === "string" && value.length <= 254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(value.trim());
 function recoveryFilter(phone, email) {
@@ -55,7 +59,8 @@ const shopkeeperSchema = new mongoose.Schema({
   failedLogins: { type: Number, default: 0 },
   lockedUntil: Date,
   resetTokenHash: String,
-  resetExpiresAt: Date,
+  resetExpiresAt: Date, // Legacy field cleared on rotation.
+  resetTokenExpiresAt: Date,
   resetRequestedAt: Date,
 }, { timestamps: true });
 // Legacy shops without an email can still recover via the configured fallback.
@@ -114,9 +119,11 @@ const attempts = new Map();
 app.use("/api/auth", (req, res, next) => {
   const now = Date.now();
   for (const [key, value] of attempts) if (value.until <= now) attempts.delete(key);
-  const key = req.ip;
+  const recovery = /^\/forgot-pin\/?$/i.test(req.path);
+  const key = (recovery ? "reset:" : "auth:") + req.ip;
   const value = attempts.get(key) || { count: 0, until: now + 15 * 60 * 1000 };
-  if ((!attempts.has(key) && attempts.size >= 10000) || ++value.count > 20) {
+  if ((!attempts.has(key) && attempts.size >= 10000) || ++value.count > (recovery ? 6 : 20)) {
+    if (recovery) return genericReset(res);
     res.set("Retry-After", "900");
     return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." });
   }
@@ -157,52 +164,82 @@ app.post("/api/auth/login", route(async (req, res) => {
   res.json(sessionFor(shop));
 }));
 function configured() {
-  return Boolean(process.env.RESET_WEBHOOK_URL && process.env.RESET_WEBHOOK_SECRET);
+  if (!smtp.requested()) return Boolean(process.env.RESET_WEBHOOK_URL && process.env.RESET_WEBHOOK_SECRET);
+  try { smtp.config(); return true; } catch { return false; }
 }
 function resetFields(token) {
-  return { resetTokenHash: digest(token), resetRequestedAt: new Date(), resetExpiresAt: new Date(Date.now() + 900000) };
+  return { resetTokenHash: digest(token), resetRequestedAt: new Date(), resetTokenExpiresAt: new Date(Date.now() + 1200000) };
 }
-async function deliverReset(shop, token, language, res) {
+async function deliverReset(shop, token, language) {
   const to = shop.email || fallbackEmail;
   try {
     if (!emailOK(to)) throw new Error();
-    const response = await fetch(process.env.RESET_WEBHOOK_URL, {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({ secret: process.env.RESET_WEBHOOK_SECRET, to, phone: shop.phone,
-        language: ["en", "hi"].includes(language) ? language : "hinglish",
-        resetToken: token, expiresAt: shop.resetExpiresAt }),
-    });
-    if (!response.ok || (await response.json()).ok !== true) throw new Error();
+    if (smtp.requested()) {
+      const link = "https://kiranakhatabook.vercel.app/?resetToken=" + token;
+      const note = language === "hi" ? "20 मिनट में नया पिन सेट करें। अगर आपने अनुरोध नहीं किया है तो यह ईमेल अनदेखा करें।"
+        : language === "hinglish" ? "20 minute mein naya PIN set karein. Agar aapne request nahi ki toh email ignore karein."
+        : "Set a new PIN within 20 minutes. Ignore this email if you did not request a reset.";
+      await smtp.sendMail({ to, subject: "Kirana Khata - Reset PIN", text: note + "\n\n" + link,
+        html: '<p>' + note + '</p><p><a href="' + link + '">Reset PIN / नया पिन सेट करें</a></p>' });
+    } else {
+      const response = await fetch(process.env.RESET_WEBHOOK_URL, {
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ secret: process.env.RESET_WEBHOOK_SECRET, to, phone: shop.phone,
+          language: ["en", "hi"].includes(language) ? language : "hinglish",
+          resetToken: token, expiresAt: shop.resetTokenExpiresAt }),
+      });
+      if (!response.ok || (await response.json()).ok !== true) throw new Error();
+    }
     return true;
   } catch {
-    res.locals.failure = "email.delivery";
-    res.locals.shopId = shop._id;
-    await Shopkeeper.updateOne({ _id: shop._id, resetTokenHash: digest(token) }, { $unset: { resetTokenHash: 1, resetExpiresAt: 1 } });
-    res.status(503).json({ error: "Reset email could not be delivered. Try again later." });
+    await Shopkeeper.updateOne({ _id: shop._id, resetTokenHash: digest(token) },
+      { $unset: { resetTokenHash: 1, resetTokenExpiresAt: 1 } });
     return false;
   }
 }
 admin.mount(app, { Shopkeeper, Customer, route, phoneOK, emailOK, resetFields, deliverReset, configured });
-app.post("/api/auth/forgot-pin", route(async (req, res) => {
-  const { phone, email } = req.body;
-  if (!phoneOK(phone) || !emailOK(email)) return bad(res, "Use a 10-digit phone and a valid email.");
-  if (!configured()) {
-    res.locals.failure = "email.unconfigured";
-    return res.status(503).json({ error: "Email reset is not configured." });
+function genericReset(res) {
+  return res.json({ ok: true, message: "If an account matches, a reset link has been sent." });
+}
+async function requestReset(body) {
+  const value = body.email ?? body.identifier;
+  if (typeof value !== "string") return;
+  const identifier = value.trim().toLowerCase();
+  const filter = {};
+  if (emailOK(identifier)) filter.email = identifier;
+  else if (phoneOK(identifier)) filter.phone = identifier;
+  else return;
+  // Legacy clients submit both fields. Never ignore a mismatched phone.
+  if (body.phone !== undefined) {
+    if (!phoneOK(body.phone) || !filter.email) return;
+    filter.phone = body.phone;
   }
+  if (!configured()) throw Error();
   const token = crypto.randomBytes(32).toString("hex");
-  const shop = await Shopkeeper.findOneAndUpdate(recoveryFilter(phone, email), { $set: resetFields(token) }, { new: true });
-  if (shop && !await deliverReset(shop, token, req.body.language || shop.preferredLanguage, res)) return;
-  res.json({ ok: true, message: "If this account exists, a reset token has been emailed. It expires in 15 minutes." });
-}));
+  const shop = await Shopkeeper.findOneAndUpdate({
+    ...filter, email: filter.email || { $type: "string", $ne: "" },
+    $or: [{ resetRequestedAt: null }, { resetRequestedAt: { $lte: new Date(Date.now() - 60000) } }],
+  }, { $set: resetFields(token), $unset: { resetExpiresAt: 1 } }, { new: true });
+  if (shop && !await deliverReset(shop, token, shop.preferredLanguage)) throw Error();
+}
+app.post("/api/auth/forgot-pin", (req, res) => {
+  // Keep account lookup and mail latency out of the public response.
+  genericReset(res);
+  requestReset(req.body).catch(() => {
+    if (mongoose.connection.readyState === 1) admin.AdminLog.create({
+      kind: "error", action: configured() ? "email.delivery" : "email.unconfigured", httpStatus: 503,
+    }).catch(() => {});
+  });
+});
 app.post("/api/auth/reset-pin", route(async (req, res) => {
-  const { phone, email, token, newPin } = req.body;
-  if (!phoneOK(phone) || !emailOK(email) || !pinOK(newPin) || typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return bad(res, "Phone, email, emailed reset token and new 4-digit PIN are required.");
-  const shop = await Shopkeeper.findOneAndUpdate({ ...recoveryFilter(phone, email), resetTokenHash: digest(token), resetExpiresAt: { $gt: new Date() } }, {
-    $set: { pinHash: await bcrypt.hash(newPin, 12), failedLogins: 0 },
-    $inc: { authVersion: 1 }, $unset: { resetTokenHash: 1, resetExpiresAt: 1, lockedUntil: 1 },
-  }, { new: true });
-  if (!shop) return bad(res, "Reset token is invalid or expired.");
+  const { token, newPin } = req.body;
+  if (!pinOK(newPin) || typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return bad(res, "Invalid reset link or PIN.");
+  const pinHash = await bcrypt.hash(newPin, 12);
+  const shop = await Shopkeeper.findOneAndUpdate({ resetTokenHash: digest(token), resetTokenExpiresAt: { $gt: new Date() } }, {
+    $set: { pinHash, failedLogins: 0 },
+    $inc: { authVersion: 1 }, $unset: { resetTokenHash: 1, resetTokenExpiresAt: 1, resetExpiresAt: 1, lockedUntil: 1 },
+  });
+  if (!shop) return bad(res, "Reset link is invalid or expired.");
   res.json({ ok: true, message: "PIN reset. Please log in with the new PIN." });
 }));
 
@@ -264,7 +301,7 @@ app.use((error, req, res, next) => {
 });
 async function start() {
   await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
-  await Promise.all([Shopkeeper.init(), Customer.init(), admin.AdminLog.init()]);
+  await Promise.all([Shopkeeper.init(), Customer.init(), admin.AdminLog.init(), adminSession.AdminSession.init()]);
   return app.listen(process.env.PORT || 3000, () => console.log("Kirana API ready"));
 }
 if (require.main === module) start().catch(() => { console.error("API startup failed. Check database and environment configuration."); process.exitCode = 1; });

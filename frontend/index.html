@@ -2,6 +2,7 @@
 <html lang="hi">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#FAF6F0">
   <link rel="manifest" href="./manifest.json">
@@ -131,14 +132,16 @@
       </div>
       <form id="accountForm" novalidate onsubmit="event.preventDefault();submitAccount()">
         <label id="shopField"><span data-t="shop"></span><input id="authShopName" autocomplete="organization" maxlength="100" data-ph="shop"></label>
-        <label><span data-t="mobile"></span><input id="authPhone" type="tel" inputmode="tel" maxlength="10" autocomplete="tel-national" data-ph="phone" oninput="digits(this)"></label>
-        <label><span data-t="email"></span><input id="authEmail" type="email" autocomplete="email" maxlength="254" data-ph="email"></label>
-        <label id="tokenField"><span data-t="token"></span><input id="resetToken" autocomplete="off" data-ph="token"></label>
+        <label id="phoneField"><span data-t="mobile"></span><input id="authPhone" type="tel" inputmode="tel" maxlength="10" autocomplete="tel-national" data-ph="phone" oninput="digits(this)"></label>
+        <label id="emailField"><span data-t="email"></span><input id="authEmail" type="email" autocomplete="email" maxlength="254" data-ph="email"></label>
         <div id="pinField"><label id="pinLabel" for="authPin"></label>
           <div class="pin"><input id="authPin" type="password" inputmode="numeric" maxlength="4" oninput="digits(this)">
             <button type="button" id="eyeButton" class="icon" onclick="togglePin()"><svg aria-hidden="true"><use href="#eye"/></svg></button>
           </div>
         </div>
+        <label id="confirmField" hidden><span data-t="confirmPin"></span>
+          <input id="confirmPin" type="password" inputmode="numeric" maxlength="4" oninput="digits(this)" autocomplete="new-password" data-ph="confirmPin">
+        </label>
       </form>
       <label><span id="langFieldLabel" data-t="preferredLanguage"></span>
         <select id="langSelect" onchange="setLanguage(this.value)"><option value="hi">हिंदी</option><option value="hinglish">Hinglish</option><option value="en">English</option></select>
@@ -152,7 +155,6 @@
       <button class="primary" id="authSubmit" form="accountForm" type="submit"></button>
       <p id="pinTip" class="hint" data-t="pinHint"></p>
       <button id="forgotButton" class="link" data-t="forgot" onclick="showAuth('forgot')"></button>
-      <button id="codeButton" class="link" data-t="received" onclick="showAuth('reset')"></button>
       <div id="authTabs">
         <a id="loginTab" href="/login-shop" class="link" data-t="existing"></a>
         <a id="registerTab" href="/register-shop" class="link" data-t="newShop"></a>
@@ -274,7 +276,7 @@
 
     function showAuth(mode) {
       if (mode !== authMode) {
-        el("authPin").value = "";
+        el("authPin").value = el("confirmPin").value = "";
         authIssue = "";
         togglePin(false);
       }
@@ -311,9 +313,10 @@
       el("pinLabel").textContent = el("authPin").placeholder = t(mode === "reset" ? "newPin" : "pin");
       el("authPin").autocomplete = mode === "login" ? "current-password" : "new-password";
       togglePin(el("authPin").type === "text");
-      el("tokenField").hidden = mode !== "reset";
+      el("phoneField").hidden = mode === "forgot" || mode === "reset";
+      el("emailField").hidden = mode === "reset";
+      el("confirmField").hidden = mode !== "reset";
       el("forgotButton").hidden = signedIn || mode !== "login";
-      el("codeButton").hidden = signedIn || mode !== "forgot";
       authNotice(authIssue);
       el("productionLogin").hidden = !preview || signedIn;
       el("authSubmit").textContent = t(el("authSubmit").disabled ? "saving" : mode === "forgot" ? "send" : mode);
@@ -348,7 +351,10 @@
         : messages[error.status] || "serviceError";
       showAuth(authMode);
     }
-    let session = readStorage("shopkeeperSession", null);
+    let resetToken = new URLSearchParams(location.search).get("resetToken");
+    // Keep the link token in memory only and out of subsequent navigation.
+    if (resetToken !== null && window.history) history.replaceState(null, "", "/");
+    let session = resetToken !== null ? null : readStorage("shopkeeperSession", null);
     if (session && (session.apiBase !== API_BASE || !(session.expiresAt > Date.now()) || !session.token || !/^\d{10}$/.test(session.shopkeeper?.phone))) {
       session = null;
       localStorage.removeItem("shopkeeperSession");
@@ -903,7 +909,8 @@
     function closeAuthModal() {
       authIssue = "";
       document.getElementById("authPin").value = "";
-      document.getElementById("resetToken").value = "";
+      el("confirmPin").value = "";
+      resetToken = null;
       togglePin(false);
       el("authModal").hidden = true;
       if (!session && window.history) history.replaceState(null, "", "/");
@@ -960,7 +967,7 @@
       activeLedgerPhone = null;
       closeLedgerModal();
       closeEntryModal();
-      for (const id of ["authPhone", "authEmail", "authShopName", "authPin", "resetToken", "custName", "custPhone", "entryAmount", "entryItems", "entryDate", "searchInput", "dateFilter"]) {
+      for (const id of ["authPhone", "authEmail", "authShopName", "authPin", "confirmPin", "custName", "custPhone", "entryAmount", "entryItems", "entryDate", "searchInput", "dateFilter"]) {
         document.getElementById(id).value = "";
       }
       for (const id of ["ledgerName", "ledgerPhone", "ledgerBalance", "ledgerEntries"]) document.getElementById(id).textContent = "";
@@ -981,23 +988,25 @@
     }
 
     async function forgotPin() {
-      const { phone, email } = credentials();
+      const { email } = credentials();
+      if (!email || !el("authEmail").checkValidity()) return authNotice("emailRequired");
       try {
-        await apiRequest("/api/auth/forgot-pin", { phone, email, language }, false);
-        showAuth("reset");
+        await apiRequest("/api/auth/forgot-pin", { email }, false);
         authNotice("sent");
       } catch (error) { authError(error); }
     }
 
     async function resetPin() {
       if (syncing || savingEntry) return authNotice("wait");
-      const { phone, email, pin } = credentials();
-      const token = document.getElementById("resetToken").value.trim();
+      const newPin = el("authPin").value;
+      if (!/^\d{4}$/.test(newPin) || newPin !== el("confirmPin").value) return authNotice("pinMismatch");
+      if (!resetToken || !/^[a-f0-9]{64}$/.test(resetToken)) return authNotice("invalidCode");
       try {
-        const data = await apiRequest("/api/auth/reset-pin", { phone, email, token, newPin: pin }, false);
+        await apiRequest("/api/auth/reset-pin", { token: resetToken, newPin }, false);
+        resetToken = null;
         logoutShop();
+        if (window.history) history.replaceState(null, "", "/login-shop");
         openAuthModal("login");
-        document.getElementById("resetToken").value = "";
         authNotice("changed");
       } catch (error) { authError(error); }
     }
@@ -1045,10 +1054,16 @@
     setInterval(retryPendingQueue, 30000);
     setLanguage(language);
     resetShopView();
-    if (session && window.history && location.pathname !== "/") history.replaceState(null, "", "/");
-    if (!session && location.pathname === "/register-shop") openAuthModal("register");
-    if (!session && location.pathname === "/login-shop") openAuthModal("login");
-    showSplash();
+    if (resetToken !== null) {
+      dismissSplash();
+      openAuthModal("reset");
+      if (!/^[a-f0-9]{64}$/.test(resetToken)) authNotice("invalidCode");
+    } else {
+      if (session && window.history && location.pathname !== "/") history.replaceState(null, "", "/");
+      if (!session && location.pathname === "/register-shop") openAuthModal("register");
+      if (!session && location.pathname === "/login-shop") openAuthModal("login");
+      showSplash();
+    }
     retryPendingQueue();
   </script>
 </body>

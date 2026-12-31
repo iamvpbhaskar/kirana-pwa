@@ -71,12 +71,13 @@ test("HTTP validation, account isolation, retry safety, reset and sanitized fail
   assert.ok(!JSON.stringify(duplicate).includes("private"));
   assert.equal((await request("/api/auth/login", { phone: shop.phone, pin: "1234" })).status, 400);
   delete process.env.RESET_WEBHOOK_URL;
-  assert.equal((await request("/api/auth/forgot-pin", { phone: shop.phone, email: shop.email })).status, 503);
+  delete process.env.SMTP_HOST;
+  assert.equal((await request("/api/auth/forgot-pin", { phone: shop.phone, email: shop.email })).status, 200);
   const resetToken = crypto.randomBytes(32).toString("hex");
   let resetAvailable = true;
   t.mock.method(Shopkeeper, "findOneAndUpdate", async (filter, update) => {
     assert.equal(filter.resetTokenHash, crypto.createHash("sha256").update(resetToken).digest("hex"));
-    assert.ok(filter.resetExpiresAt.$gt instanceof Date);
+    assert.ok(filter.resetTokenExpiresAt.$gt instanceof Date);
     if (!resetAvailable) return null;
     resetAvailable = false;
     assert.ok(await require("bcryptjs").compare("5678", update.$set.pinHash));
@@ -84,7 +85,7 @@ test("HTTP validation, account isolation, retry safety, reset and sanitized fail
     shop.authVersion += update.$inc.authVersion;
     return shop;
   });
-  const resetBody = { phone: shop.phone, email: shop.email, token: resetToken, newPin: "5678" };
+  const resetBody = { token: resetToken, newPin: "5678" };
   assert.equal((await request("/api/auth/reset-pin", resetBody)).status, 200);
   assert.equal((await request("/api/auth/reset-pin", resetBody)).status, 400);
   assert.equal((await request("/api/customers")).status, 401);

@@ -26,7 +26,7 @@ The two-shop integration test runs a temporary local database when `mongod` is o
 Open [the developer dashboard](http://localhost:8080/admin.html) directly. On the hosted site use the same /admin.html path over HTTPS. If an older cached app opens, refresh the shop homepage once online to activate the new worker, then reopen the dashboard.
 
 - Configure ADMIN_API_KEY only in kirana-api/.env or Render, then restart the API. Use ADMIN_EMAIL=iamved99@gmail.com. With a blank key or a different developer identity the admin API stays locked. The email labels the actor, while the key authenticates access.
-- Paste the key into the password field on a trusted device. It stays in memory and travels in the x-admin-key header. Refresh or sign out to clear it. Never place it in URLs, Git, screenshots, Vercel settings or shop configuration.
+- Enter the key once on a trusted device. The browser clears the field and exchanges the key for a fixed 15-minute session. Reload keeps the session. Sign out revokes it immediately. Browsers that block the secure cross-site cookie use a short-lived session token in tab storage. Scripts can still send x-admin-key. Never put keys in URLs, Git, Vercel or shop configuration.
 - Search shops by account name, phone or email. The dashboard returns only shop metadata and total customer and entry counts. The admin key cannot authorize shop ledger requests. Each shop uses its own registered email. SHOPKEEPER_DEFAULT_EMAIL is only a missing-address fallback, separate from the developer identity.
 - Verify the owner independently before changing contact details. A recovery inbox can reset the shop PIN. For a stolen phone, disable the shop first, verify the replacement number, edit the account, re-enable it and send a reset email. Never put personal details, PINs, keys or codes in a reason. Reset is email-only. A failed delivery still revokes prior sessions once the reset request commits.
 - Phone changes move only the tenant key on customers. Account changes, session revocation and the audit entry commit together. Conflicting phone/email or an audit write failure rolls back the transaction. Disable blocks login and sync. Existing tokens stop working at the API immediately. An offline device can still display previously cached data until it reconnects. This is not remote device wiping.
@@ -59,13 +59,15 @@ Connect the repository in [Render Blueprints](https://render.com/docs/blueprint-
 | MONGODB_URI | Private Atlas connection string targeting kirana_khata |
 | SESSION_SECRET | Supply a private random value of at least 32 bytes in Render. Keep stable between deploys. |
 | FRONTEND_ORIGIN | Initially http://localhost:8080. After frontend deployment add the exact public origin separated by a comma, e.g. http://localhost:8080,https://your-project.vercel.app. No paths or wildcards. |
+| ADMIN_SESSION_SECRET | Optional separate random secret of at least 32 bytes. The default signing key derives from SESSION_SECRET and the admin key. |
+| SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM | Optional SMTP configuration for hosts allowing outbound mail. Use a bare sender email address and port 465 or 587. |
 | RESET_WEBHOOK_URL | Apps Script HTTPS web app URL ending in /exec |
 | RESET_WEBHOOK_SECRET | Separate random secret shared only with Apps Script |
 | ADMIN_EMAIL | iamved99@gmail.com is the sole developer identity and audit actor. This does not grant shop access. |
 | ADMIN_API_KEY | Set a separate randomly generated secret in Render. Use a password manager to generate at least 32 random bytes. Never reuse SESSION_SECRET. |
 | SHOPKEEPER_DEFAULT_EMAIL | iamved99@gmail.com for testing legacy accounts missing email only. Use a controlled recovery inbox or unset for real shops. |
 
-Configure the webhook first if the Blueprint prompts for its values. For testing without recovery, omit both optional webhook settings in a manual Render web service using the same build/start settings. Recovery returns unavailable until both exist. Keep any ADMIN_API_KEY exclusively on the server. This app does not require it for shop login. Never put it in Vercel, browser files or client build variables.
+[Render Free](https://render.com/docs/free) blocks outbound SMTP on 465 and 587. Leave all SMTP variables empty there and configure the two Apps Script settings below. On hosts with outbound SMTP use Node 22+ and configure all five SMTP variables. Any nonempty SMTP setting selects SMTP exclusively. All mail and admin credentials belong on the API server only.
 
 Copy the actual public service origin from Render. Free services may take time to wake. Test health before continuing.
 
@@ -98,9 +100,10 @@ The hosted build fails without an HTTPS API origin. It publishes only the static
 
 1. In [Apps Script](https://developers.google.com/apps-script/guides/web), create a project and paste [the email helper](docs/google-apps-script-email.js). Set Script Property RESET_WEBHOOK_SECRET to the same private value as Render.
 2. Select Deploy > New deployment > Web app. Set **Execute as: Me** and **Who has access: Anyone**. Authorize MailApp. Copy the /exec URL into Render RESET_WEBHOOK_URL. Publish a new version after script edits.
-3. Register a test shop using an inbox you control. Log out and select Login > Forgot PIN. Enter the registered phone and email. The backend matches both, then selects the stored email or the legacy fallback only if missing.
-4. Check the payload contract in the helper. It expects secret, one recipient in to, ten-digit phone, language, 64-character hexadecimal resetToken and a future expiresAt. The helper rejects invalid requests and returns JSON with ok. Never log payloads or send the shared secret to the browser.
-5. Check Apps Script Executions and the registered inbox and spam folder. Verify the selected language and masked phone. Paste the code and set a new PIN. Confirm a second use fails. Only a hash of the code is stored and it expires after 15 minutes. No SMS provider is required.
+3. On an SMTP-capable host you can skip steps 1 and 2. Port 465 uses implicit TLS and port 587 requires STARTTLS. Both require AUTH LOGIN.
+4. Use a test shop with an inbox you control. Log out, select Login > Forgot PIN and enter the registered email. The response stays generic even when delivery fails. Check admin Error Logs for email.unconfigured or email.delivery.
+5. Open the link from the inbox or spam folder within 20 minutes. Enter and confirm a four-digit PIN. Verify that the old PIN, previous sessions and reused link fail. Sign in with the new PIN. Only a SHA-256 digest of the token is stored.
+6. Test Admin > Reset PIN by email. For legacy shops without email, only admin recovery uses the configured fallback. Redeploy the updated Apps Script helper before testing links on Render Free.
 
 ## Offline behavior
 
