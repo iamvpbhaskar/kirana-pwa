@@ -119,8 +119,10 @@ test("invite language persists before login and URL flags cannot expose develope
   assert.equal(browser(data,"?dev=1").run("API_BASE"), "http://localhost:3000");
 });
 
-test("unregistered login offers registration and a localized, temporary toast", async () => {
-  assert.match(html, /id="loginToast"[^>]*aria-live="polite"/);
+test("unregistered login renders one localized inline alert and registration link, without a toast", async () => {
+  assert.doesNotMatch(html, /loginToast|showToast|toastTimer/i);
+  assert.equal(html.match(/id="authMessage" role="alert"/g)?.length, 1);
+  assert.equal(html.match(/onsubmit="[^"]*submitAccount\(\)/g)?.length, 1);
   assert.match(html, /id="authBanner"[^>]*>\s*<span id="authMessage"[^>]*><\/span>\s*<a id="registerNow" href="\/register-shop"[^>]*data-t="newShop"/);
   const expected = {
     en: "This email/phone is not registered. Please register your shop first.",
@@ -128,35 +130,35 @@ test("unregistered login offers registration and a localized, temporary toast", 
     hinglish: "Ye email ya mobile number registered nahi hai. Pehle nayi dukaan register karein.",
   };
   const { context, run } = browser();
-  const timers = new Map();
-  context.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
-  context.clearTimeout = id => timers.delete(id);
+  let text = "", announcements = 0, requests = 0;
+  Object.defineProperty(run('el("authMessage")'), "textContent", {
+    get: () => text,
+    set: value => { text = value; if (value) announcements++; },
+  });
   run('openAuthModal();el("authPhone").value="9000000001";el("authEmail").value="shop@example.org";el("authPin").value="1234"');
   for (const [language, message] of Object.entries(expected)) {
     run(`setLanguage("${language}")`);
-    context.fetch = async () => Response.json({ errorCode: "USER_NOT_REGISTERED", message: "User is not registered" },
-      { status: language === "hi" ? 404 : 401 });
-    await run("submitAccount()");
+    announcements = requests = 0;
+    context.fetch = async () => {
+      requests++;
+      return Response.json({ errorCode: "USER_NOT_REGISTERED", message: "User is not registered" },
+        { status: language === "hi" ? 404 : 401 });
+    };
+    await run("Promise.all([submitAccount(), submitAccount()])");
+    run('authError({ code: "USER_NOT_REGISTERED", status: 401 }); showAuth("login")');
+    assert.equal(requests, 1);
+    assert.equal(announcements, 1);
     assert.equal(run('el("authSubmit").disabled'), false);
     assert.equal(run('el("authBanner").hidden || el("registerNow").hidden'), false);
     assert.equal(run('el("registerTab").hidden'), true);
     assert.equal(run('el("authMessage").textContent'), message);
-    assert.equal(run('el("loginToast").textContent'), message);
-    assert.deepEqual([...timers.keys()], [4500]);
-    timers.get(4500)();
-    assert.equal(run('el("loginToast").textContent'), "");
-    assert.equal(run('el("authMessage").textContent'), message);
-    assert.equal(run('el("registerNow").hidden'), false);
   }
-  await run("submitAccount()");
   run('setLanguage("en")');
-  assert.equal(run('el("loginToast").textContent'), expected.en);
+  assert.equal(run('el("authMessage").textContent'), expected.en);
   context.fetch = async () => Response.json({ errorCode: "INVALID_CREDENTIALS" }, { status: 401 });
   await run("submitAccount()");
   assert.equal(run('el("authMessage").textContent'), "Incorrect phone, email or PIN.");
-  assert.equal(run('el("loginToast").textContent'), "");
   assert.equal(run('el("registerNow").hidden && !el("registerTab").hidden && !el("authSubmit").disabled'), true);
-  assert.equal(timers.size, 0);
 });
 
 test("login errors are distinct and the same form can retry after re-enabling", async () => {

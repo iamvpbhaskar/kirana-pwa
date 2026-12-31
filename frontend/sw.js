@@ -1,4 +1,4 @@
-const CACHE_NAME = "khushi-kirana-v28";
+const CACHE_NAME = "khushi-kirana-v29";
 // Cache the canonical URL. Clean URLs redirect index.html, which cannot
 // be replayed as a navigation response in Chromium.
 const SHELL = "./";
@@ -10,15 +10,18 @@ const ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(ASSETS.map(url => new Request(url, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener("activate", (event) => {
+  // Take over first so a navigation cannot reopen the old cache during cleanup.
   event.waitUntil(
-    caches.keys().then((keys) =>
+    self.clients.claim().then(() => caches.keys()).then((keys) =>
       Promise.all(keys.filter((k) => k.startsWith("khushi-kirana-") && k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    )
   );
 });
 

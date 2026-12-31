@@ -178,7 +178,6 @@
     </div>
   </section>
 </main>
-<div id="loginToast" role="status" aria-live="polite" aria-atomic="true"></div>
 <dialog id="entryModal">
   <div class="sheet">
     <div class="row"><h2 data-t="entry"></h2><button class="icon close" onclick="closeEntryModal()">×</button></div>
@@ -226,7 +225,6 @@
     const API_BASE = window.RENDER_API_URL;
     let authMode = "login";
     let authIssue = "";
-    let toastTimer = null;
     const preview = location.hostname.endsWith(".vercel.app") && !["kiranakhatabook.vercel.app", "kirana-pwa-frontend.vercel.app"].includes(location.hostname);
     let tab = "ledger";
     let customerFilter = "all";
@@ -271,12 +269,6 @@
       el("eyeButton").setAttribute("aria-label", t(visible ? "hidePin" : "showPin"));
     }
 
-    function dismissLoginToast() {
-      clearTimeout(toastTimer);
-      toastTimer = null;
-      el("loginToast").textContent = "";
-    }
-
     function authNotice(key) {
       authIssue = key;
       const suggestRegistration = key === "unregistered" && authMode === "login" && !session;
@@ -285,14 +277,10 @@
       const banner = el("authBanner");
       banner.hidden = !key || !!session;
       banner.className = "banner " + (["sent","changed"].includes(key) ? "success" : key === "waking" || suggestRegistration ? "" : "error");
+      // The submit finally block also refreshes the form. Announce each change only once.
       const note = el("authMessage");
-      // Announce this message once, via the toast. Keep the inline text after it fades.
-      note.setAttribute("role", suggestRegistration ? "generic" : "alert");
-      note.textContent = key ? t(key) : "";
-      if (!suggestRegistration) dismissLoginToast();
-      else if (toastTimer !== null && el("loginToast").textContent !== note.textContent) {
-        el("loginToast").textContent = note.textContent;
-      }
+      const message = key ? t(key) : "";
+      if (note.textContent !== message) note.textContent = message;
     }
 
     function toTitleCase(str) {
@@ -362,17 +350,12 @@
         401: "credentials", 403: "disabled", 409: "duplicate", 429: "wait",
         503: recovery ? "unavailable" : "serviceError"
       };
-      authIssue = error.network ? (preview ? "previewConnection" : "failed")
+      const issue = error.network ? (preview ? "previewConnection" : "failed")
         : authMode === "login" && error.code === "USER_NOT_REGISTERED" ? "unregistered"
         : authMode === "login" && error.code === "INVALID_CREDENTIALS" ? "credentials"
         : error.code === "LOGIN_LOCKED" ? "locked"
         : messages[error.status] || "serviceError";
-      showAuth(authMode);
-      if (authIssue === "unregistered" && !el("authModal").hidden) {
-        clearTimeout(toastTimer);
-        el("loginToast").textContent = t(authIssue);
-        toastTimer = setTimeout(dismissLoginToast, 4500);
-      }
+      authNotice(issue);
     }
     let resetToken = new URLSearchParams(location.search).get("resetToken");
     // Keep the link token in memory only and out of subsequent navigation.
@@ -930,7 +913,6 @@
     }
 
     function closeAuthModal() {
-      dismissLoginToast();
       authIssue = "";
       document.getElementById("authPin").value = "";
       el("confirmPin").value = "";
