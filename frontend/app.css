@@ -21,11 +21,12 @@ h1{font-size:1.52rem;line-height:1.35} h2{font-size:1.15rem}
 h1,h2,strong,small,p,span{overflow-wrap:anywhere}
 small,.hint,footer{color:var(--muted);font-size:.84rem}
 main{position:relative;max-width:510px;margin:auto;background:var(--paper);min-height:100dvh;box-shadow:0 0 46px #60392012}
-main::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background-image:repeating-linear-gradient(to bottom,transparent 0 31px,rgba(230,220,208,.35) 31px 32px)}
+main::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background-image:linear-gradient(to right,transparent 0 22px,rgba(184,50,39,.07) 22px 23.5px,transparent 23.5px),repeating-linear-gradient(to bottom,transparent 0 31px,rgba(230,220,208,.42) 31px 32px)}
 main>*{position:relative;z-index:1}
+.khata-wm{position:absolute;right:10px;bottom:86px;width:176px;height:132px;pointer-events:none;z-index:0;color:var(--accent);opacity:.055}
 @keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 .fade-in{animation:fadeUp 180ms ease-out both}
-.splash{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:var(--gap);background-color:var(--paper);background-image:repeating-linear-gradient(to bottom,transparent 0 31px,rgba(230,220,208,.35) 31px 32px);animation:fadeUp 180ms ease-out both}
+.splash{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:var(--gap);background-color:var(--paper);background-image:linear-gradient(to right,transparent 0 22px,rgba(184,50,39,.07) 22px 23.5px,transparent 23.5px),repeating-linear-gradient(to bottom,transparent 0 31px,rgba(230,220,208,.42) 31px 32px);animation:fadeUp 180ms ease-out both}
 .splash-card{width:min(100%,390px);background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:18px;padding:28px 22px;text-align:center;box-shadow:var(--shadow);display:grid;gap:12px}
 .splash-card .brand{flex-direction:column;gap:8px}
 .splash-card .brand svg{width:42px;height:42px;color:var(--accent)}
