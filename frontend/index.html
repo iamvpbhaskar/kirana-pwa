@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#ea580c" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>Kirana Khata</title>
+  <link rel="stylesheet" href="./app.css" />
+  <style>[hidden]{display:none!important}button,select{min-height:44px}input{min-width:0}h1{overflow-wrap:anywhere}button:disabled{opacity:.65}</style>
+  <script src="./config.js"></script>
+  <script src="./languages.js"></script>
+</head>
+<body class="bg-amber-50 min-h-screen text-gray-900">
+  <div class="max-w-md mx-auto min-h-screen bg-white shadow-lg flex flex-col">
+    <!-- Header -->
+    <header class="bg-orange-600 text-white p-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 id="shopTitle" class="text-xl font-bold leading-tight">Kirana Khata</h1>
+          <p class="text-xs text-orange-100" data-t="subtitle">Aasaan Udhaar &amp; Jama Khata</p>
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+          <div id="totalBlock" class="text-right" hidden>
+            <div class="text-[11px] uppercase opacity-90" data-t="total">Total Udhaar</div>
+            <div id="totalBalance" class="text-lg font-extrabold">₹0</div>
+          </div>
+          <button onclick="openAuthModal()" data-t="account"
+            class="bg-orange-700 hover:bg-orange-800 px-2.5 py-1.5 rounded-lg text-xs font-bold">
+            Account
+          </button>
+        </div>
+      </div>
+      <div class="mt-3"><label class="flex items-center justify-between gap-2 text-sm">
+        <span data-t="language"></span>
+        <select class="rounded-lg border bg-white text-gray-900 p-2" onchange="setLanguage(this.value)">
+          <option value="hinglish">Hinglish</option><option value="hi">Hindi (&#2361;&#2367;&#2306;&#2342;&#2368;)</option><option value="en">English</option>
+        </select>
+      </label></div>
+    </header>
+
+    <!-- Search & Date Filter -->
+    <div id="tools" hidden class="p-3 space-y-2 border-b bg-orange-50/60">
+      <input id="searchInput" data-ph="search" type="text" placeholder="Grahak ka naam ya phone number..."
+        class="w-full p-3 border border-orange-200 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-orange-400" />
+      <div class="flex gap-2">
+        <input id="dateFilter" type="date"
+          class="flex-1 p-2 border border-orange-200 rounded-lg text-sm bg-white" />
+        <button onclick="clearFilters()" class="px-3 py-2 text-sm bg-gray-200 rounded-lg font-medium" data-t="clear">Clear</button>
+      </div>
+      <button data-t="voice" id="voiceButton" onclick="startVoiceInput()"
+        class="w-full bg-green-600 hover:bg-green-700 text-white py-3 rounded-xl font-bold text-base shadow">
+        🎤 Bolkar Entry Karein (Voice)
+      </button>
+    </div>
+
+    <!-- Customer List -->
+    <main id="customerList" class="flex-1 p-3 space-y-2 overflow-y-auto"></main>
+
+    <!-- Bottom Add Bar -->
+    <div id="addBar" hidden class="p-3 border-t bg-white sticky bottom-0 flex gap-2">
+      <button data-t="add" onclick="openEntryModal('UDHAAR')"
+        class="flex-1 bg-orange-600 hover:bg-orange-700 text-white py-3 rounded-xl font-bold text-base shadow">
+        + Naya Udhaar / Jama Entry
+      </button>
+    </div>
+  </div>
+
+  <!-- Entry Modal -->
+  <div id="entryModal" class="hidden fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-4 z-50">
+    <div class="bg-white w-full max-w-md rounded-2xl p-5 space-y-3 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center">
+        <h2 class="text-lg font-bold" data-t="entry">Entry Dalein</h2>
+        <button onclick="closeEntryModal()" class="text-gray-500 font-bold text-xl">&times;</button>
+      </div>
+      <input id="custName" data-ph="customer" type="text" placeholder="Grahak ka naam" class="w-full p-3 border rounded-xl" />
+      <input id="custPhone" data-ph="phone" type="tel" placeholder="Mobile number (10 digits)" class="w-full p-3 border rounded-xl" />
+      <div class="flex gap-2">
+        <button type="button" id="btnUdhaar" onclick="setType('UDHAAR')" class="flex-1 py-2 rounded-xl font-bold bg-red-600 text-white">UDHAAR (+)</button>
+        <button type="button" id="btnJama" onclick="setType('JAMA')" class="flex-1 py-2 rounded-xl font-bold bg-gray-200 text-gray-800">JAMA (-)</button>
+      </div>
+      <input id="entryAmount" data-ph="amount" type="number" placeholder="Rakam (₹)" class="w-full p-3 border rounded-xl text-lg font-bold" />
+      <input id="entryItems" data-ph="items" type="text" placeholder="Samaan (e.g. Atta, Tel, Cheeni)" class="w-full p-3 border rounded-xl" />
+      <input id="entryDate" type="date" class="w-full p-3 border rounded-xl" />
+      <button onclick="saveEntry()" class="w-full bg-orange-600 text-white py-3 rounded-xl font-bold text-base" data-t="save">Save Karein</button>
+    </div>
+  </div>
+
+  <!-- Customer Ledger Modal -->
+  <div id="ledgerModal" class="hidden fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-4 z-50">
+    <div class="bg-white w-full max-w-md rounded-2xl p-5 max-h-[85vh] flex flex-col">
+      <div class="flex justify-between items-start border-b pb-3">
+        <div>
+          <h2 id="ledgerName" class="text-lg font-bold">Grahak</h2>
+          <p id="ledgerPhone" class="text-xs text-gray-500"></p>
+        </div>
+        <button onclick="closeLedgerModal()" class="text-gray-500 font-bold text-xl">&times;</button>
+      </div>
+      <div class="py-2 flex justify-between items-center border-b">
+        <span class="text-sm text-gray-600" data-t="balance">Current Balance</span>
+        <span id="ledgerBalance" class="text-xl font-extrabold text-red-600">₹0</span>
+      </div>
+      <div id="ledgerEntries" class="flex-1 overflow-y-auto py-3 space-y-2"></div>
+      <div class="pt-2 border-t flex gap-2">
+        <button id="quickCredit" onclick="quickEntryFromLedger('UDHAAR')" class="flex-1 bg-red-600 text-white py-2.5 rounded-xl font-bold text-sm">+ Udhaar</button>
+        <button id="quickPayment" onclick="quickEntryFromLedger('JAMA')" class="flex-1 bg-green-600 text-white py-2.5 rounded-xl font-bold text-sm">- Jama</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shopkeeper Auth Modal -->
+  <div id="authModal" class="hidden fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-4 z-50">
+    <div class="bg-white w-full max-w-md rounded-2xl p-5 space-y-3 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center">
+        <h2 class="text-lg font-bold" data-t="account">Shopkeeper Account</h2>
+        <button onclick="closeAuthModal()" class="text-gray-500 font-bold text-xl">&times;</button>
+      </div>
+      <label class="flex items-center justify-between gap-2 text-sm">
+        <span data-t="language"></span>
+        <select class="rounded-lg border bg-white text-gray-900 p-2" onchange="setLanguage(this.value)">
+          <option value="hinglish">Hinglish</option><option value="hi">Hindi (&#2361;&#2367;&#2306;&#2342;&#2368;)</option><option value="en">English</option>
+        </select>
+      </label>
+      <p id="activeShop" class="text-center font-bold break-words"></p>
+      <button id="switchShop" data-t="logout" onclick="logoutShop()" class="w-full p-3 rounded-xl bg-gray-800 text-white font-bold"></button>
+      <div id="authTabs" class="flex gap-2 rounded-xl bg-orange-50 p-1">
+        <button id="loginTab" data-t="login" onclick="showAuth('login')" class="flex-1 p-3 rounded-xl font-bold text-sm"></button>
+        <button id="registerTab" data-t="register" onclick="showAuth('register')" class="flex-1 p-3 rounded-xl font-bold text-sm"></button>
+      </div>
+      <form novalidate id="accountForm" onsubmit="event.preventDefault(); submitAccount()" class="space-y-3">
+        <input id="authShopName" data-ph="shop" maxlength="100" autocomplete="organization" class="w-full p-3 border rounded-xl" />
+        <input id="authPhone" data-ph="phone" type="tel" maxlength="10" autocomplete="tel-national" class="w-full p-3 border rounded-xl" />
+        <input id="authEmail" data-ph="email" type="email" maxlength="254" autocomplete="email" class="w-full p-3 border rounded-xl" />
+        <input id="resetToken" data-ph="token" autocomplete="off" autocapitalize="none" class="w-full p-3 border rounded-xl" />
+        <input id="authPin" type="password" inputmode="numeric" maxlength="4" class="w-full p-3 border rounded-xl" />
+        <button id="authSubmit" type="submit" class="w-full bg-orange-600 text-white p-3 rounded-xl font-bold"></button>
+      </form>
+      <button id="forgotButton" data-t="forgot" onclick="showAuth('forgot')" class="w-full text-sm text-orange-700 underline"></button>
+      <button id="codeButton" data-t="received" onclick="showAuth('reset')" class="w-full text-sm text-orange-700 underline"></button>
+      <section class="border-t pt-3 text-center">
+        <p class="text-xs text-gray-600" data-t="contactHint"></p>
+        <button type="button" data-t="contact" onclick="location.href = developerMail()"
+          class="w-full p-3 text-sm font-bold text-orange-700 underline"></button>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "khushi_kirana_customers_v2";
+    function readStorage(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+    }
+    const el = id => document.getElementById(id);
+    const API_BASE = window.RENDER_API_URL;
+    let authMode = "login";
+    function setLanguage(value) {
+      if (!languages.includes(value)) return;
+      language = value;
+      localStorage.setItem("kiranaLanguage", value);
+      document.documentElement.lang = value === "hinglish" ? "hi-Latn" : value;
+      document.querySelectorAll("select").forEach(node => node.value = value);
+      document.querySelectorAll("[data-t]").forEach(node => node.textContent = t(node.dataset.t));
+      document.querySelectorAll("[data-ph]").forEach(node => {
+        node.placeholder = t(node.dataset.ph);
+        node.setAttribute("aria-label", node.placeholder);
+      });
+      document.querySelectorAll("input[type=date]").forEach(node => node.setAttribute("aria-label", t("date")));
+      document.querySelectorAll('button[onclick^="close"]').forEach(node => node.setAttribute("aria-label", t("close")));
+      el("btnUdhaar").textContent = el("quickCredit").textContent = "+ " + t("UDHAAR");
+      el("btnJama").textContent = el("quickPayment").textContent = "- " + t("JAMA");
+      showAuth(authMode);
+      render();
+    }
+
+    function showAuth(mode) {
+      if (mode !== authMode) el("authPin").value = "";
+      authMode = mode;
+      const signedIn = !!session;
+      el("switchShop").hidden = el("activeShop").hidden = !signedIn;
+      el("activeShop").textContent = session?.shopkeeper.shopName || "";
+      el("authTabs").hidden = el("accountForm").hidden = signedIn;
+      for (const tab of ["login", "register"]) {
+        const selected = mode === tab;
+        el(tab + "Tab").className = "flex-1 p-3 rounded-xl font-bold text-sm " + (selected ? "bg-white shadow-sm text-orange-700" : "text-gray-600");
+        el(tab + "Tab").setAttribute("aria-pressed", String(selected));
+      }
+      el("authShopName").hidden = mode !== "register";
+      el("authPin").hidden = mode === "forgot";
+      el("authPin").placeholder = t(mode === "reset" ? "newPin" : "pin");
+      el("authPin").setAttribute("aria-label", el("authPin").placeholder);
+      el("authPin").autocomplete = mode === "login" ? "current-password" : "new-password";
+      el("resetToken").hidden = mode !== "reset";
+      el("forgotButton").hidden = signedIn || mode !== "login";
+      el("codeButton").hidden = signedIn || mode !== "forgot";
+      el("authSubmit").textContent = t(mode === "forgot" ? "send" : mode);
+    }
+
+    async function submitAccount() {
+      const button = el("authSubmit");
+      if (button.disabled) return;
+      button.disabled = true;
+      button.textContent = t("saving");
+      try {
+        await ({ login: loginShop, register: registerShop, forgot: forgotPin, reset: resetPin })[authMode]();
+      } finally {
+        button.disabled = false;
+        showAuth(authMode);
+      }
+    }
+
+    function authError(error) {
+      const key = ({400: authMode === "reset" ? "invalidCode" : "invalid", 401: "locked", 409: "duplicate", 429: "wait", 503: "unavailable"})[error.status];
+      alert(t(key || "failed"));
+    }
+    let session = readStorage("shopkeeperSession", null);
+    if (session && (session.apiBase !== API_BASE || !(session.expiresAt > Date.now()) || !session.token || !/^\d{10}$/.test(session.shopkeeper?.phone))) {
+      session = null;
+      localStorage.removeItem("shopkeeperSession");
+    }
+    let SHOPKEEPER_PHONE = session?.shopkeeper.phone || "";
+    let pendingQueue = [];
+    let generation = 0;
+    let authenticating = false;
+    let syncing = false;
+    let savingEntry = false;
+    let currentSource = "MANUAL";
+    let activeLedgerPhone = null;
+    let currentType = "UDHAAR";
+
+    let customers = [];
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    function persist() {
+      localStorage.setItem(customerStorageKey(), JSON.stringify(customers));
+    }
+
+    // Stable IDs keep a reassigned phone from inheriting the previous shop's browser data.
+    function customerStorageKey() {
+      return STORAGE_KEY + ":" + API_BASE + ":" + (session?.shopkeeper.id || SHOPKEEPER_PHONE);
+    }
+
+    function queueKey() {
+      return "kirana_pending_" + (session?.shopkeeper.id || SHOPKEEPER_PHONE) + ":" + API_BASE;
+    }
+
+    function loadQueue() {
+      if (!session) return [];
+      const key = queueKey();
+      const rows = readStorage(key, []);
+      // Only an existing pre-upgrade session can claim the old phone-only queue.
+      if (!session.shopkeeper.id) {
+        const legacy = readStorage("pendingQueue", []);
+        const owned = legacy.filter(item => item.shopkeeperPhone === SHOPKEEPER_PHONE && item.apiBase === API_BASE);
+        if (owned.length) {
+          for (const item of owned) {
+            if (!rows.some(row => row.entry.clientEntryId === item.entry.clientEntryId)) rows.push(item);
+          }
+          localStorage.setItem(key, JSON.stringify(rows));
+          localStorage.setItem("pendingQueue", JSON.stringify(legacy.filter(item => !owned.includes(item))));
+        }
+      }
+      return rows;
+    }
+
+    function selectCustomerCache() {
+      pendingQueue = loadQueue();
+      customers = !session ? [] : readStorage(customerStorageKey(), []);
+      currentPending().forEach(item => applyLocalEntry(item.entry));
+      render();
+    }
+
+    function escapeHTML(value) {
+      return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function currentPending() {
+      return pendingQueue.filter(item => item.apiBase === API_BASE && (item.shopId ? item.shopId === session?.shopkeeper.id : item.shopkeeperPhone === SHOPKEEPER_PHONE));
+    }
+
+    async function changeQueue(change) {
+      const key = queueKey();
+      const commit = () => {
+        const next = change(readStorage(key, []));
+        localStorage.setItem(key, JSON.stringify(next));
+        if (queueKey() === key) pendingQueue = next;
+      };
+      // Serialize storage writes across tabs where Web Locks are available.
+      return navigator.locks ? navigator.locks.request("khushi-pending-queue", commit) : commit();
+    }
+
+    async function apiRequest(path, body, authenticated = true) {
+      if (authenticated && (!session || session.expiresAt <= Date.now())) {
+        const error = new Error("Session khatam. Dobara login karein; pending entries safe hain.");
+        error.status = 401;
+        throw error;
+      }
+      if (!API_BASE) throw new Error(t("failed"));
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 90000);
+      try {
+        const res = await fetch(`${API_BASE}${path}`, {
+          method: body === undefined ? "GET" : "POST",
+          headers: { "Content-Type": "application/json", ...(authenticated ? { Authorization: `Bearer ${session.token}` } : {}) },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: controller.signal,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const error = new Error(data.error || `API request failed (${res.status})`);
+          error.status = res.status;
+          throw error;
+        }
+        if (!data || (path.endsWith("/entry") && !data.entries?.some(row => row.clientEntryId === body.clientEntryId))) throw new Error(t("failed"));
+        return data;
+      } finally { clearTimeout(timeout); }
+    }
+
+    async function retryPendingQueue() {
+      if (!navigator.onLine || !session || syncing) return;
+      syncing = true;
+      const base = API_BASE, owner = SHOPKEEPER_PHONE, epoch = generation;
+      try {
+        pendingQueue = loadQueue();
+        while (generation === epoch && currentPending().length) {
+          const item = currentPending()[0];
+          await apiRequest("/api/customers/entry", item.entry);
+          if (generation !== epoch) return;
+          // Persist removal before changing memory so storage failures remain retryable.
+          await changeQueue(rows => rows.filter(row => !(row.apiBase === item.apiBase && row.shopkeeperPhone === item.shopkeeperPhone && row.entry.clientEntryId === item.entry.clientEntryId)));
+        }
+        if (generation !== epoch) return;
+        const rows = await apiRequest("/api/customers");
+        if (generation !== epoch || API_BASE !== base || SHOPKEEPER_PHONE !== owner) return;
+        if (!Array.isArray(rows)) throw new Error("Invalid API response");
+        customers = rows;
+        // Entries created while the GET was in flight must remain visible.
+        currentPending().forEach(item => applyLocalEntry(item.entry));
+        persist();
+        render();
+      } catch (e) {
+        if (generation !== epoch) return;
+        if (e.status === 401) return logoutShop();
+      } finally { if (generation === epoch) { syncing = false; } }
+    }
+
+    function applyLocalEntry(entry) {
+      let cust = customers.find(c => c.phone === entry.phone);
+      if (!cust) {
+        cust = { name: entry.name || `Grahak ${entry.phone.slice(-4)}`, phone: entry.phone, balance: 0, entries: [] };
+        customers.unshift(cust);
+      }
+      if (cust.entries.some(en => en.clientEntryId === entry.clientEntryId)) return;
+      cust.balance = Math.round((Number(cust.balance || 0) + (entry.type === "UDHAAR" ? entry.amount : -entry.amount)) * 100) / 100;
+      cust.entries.push(entry);
+    }
+
+    function displayName(c) {
+      return c.name === "Grahak " + c.phone.slice(-4) ? c.phone : c.name;
+    }
+
+    function render() {
+      const locked = !session;
+      for (const id of ["tools","addBar","totalBlock"]) el(id).hidden = locked;
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const df = document.getElementById("dateFilter").value;
+      const list = document.getElementById("customerList");
+      list.innerHTML = "";
+
+      const total = customers.reduce((sum, c) => sum + Number(c.balance || 0), 0);
+      document.getElementById("totalBalance").textContent = "₹" + total;
+
+      const filtered = customers.filter(c => {
+        const matchQ = !q || c.name.toLowerCase().includes(q) || c.phone.includes(q);
+        const matchD = !df || (c.entries || []).some(e => e.date === df);
+        return matchQ && matchD;
+      });
+
+      if (!session) {
+        list.innerHTML = `<div class="py-12 px-4 text-center space-y-3">
+          <h2 class="text-xl font-bold">${t("welcome")}</h2>
+          <button onclick="openAuthModal('register')" class="w-full rounded-xl bg-orange-600 text-white font-bold p-3">${t("register")}</button>
+          <button onclick="openAuthModal()" class="w-full rounded-xl text-orange-700 border border-orange-200 font-bold p-3">${t("login")}</button></div>`;
+        return;
+      }
+      if (!filtered.length) {
+        list.innerHTML = `<div class="py-12 text-center text-gray-600"><p class="font-bold">${t(customers.length ? "none" : "empty")}</p>
+          ${customers.length ? "" : t("first")}</div>`;
+        return;
+      }
+
+      filtered.forEach(c => {
+        const last = (c.entries || [])[(c.entries || []).length - 1];
+        const card = document.createElement("div");
+        card.className = "p-3 border rounded-xl bg-white shadow-sm flex justify-between items-center cursor-pointer active:bg-orange-50";
+        card.innerHTML = `
+          <div>
+            <div class="font-bold text-base">${escapeHTML(displayName(c))}</div>
+            <div class="text-xs text-gray-500">${escapeHTML(c.phone)} ${last ? "• " + escapeHTML(last.date) : ""}</div>
+            ${last && last.items ? `<div class="text-xs text-gray-600 mt-1">${escapeHTML(last.items)}</div>` : ""}
+          </div>
+          <div class="text-right">
+            <div class="font-extrabold text-lg ${c.balance > 0 ? "text-red-600" : "text-green-600"}">₹${escapeHTML(c.balance)}</div>
+            <div class="text-[11px] text-gray-500">${c.balance > 0 ? t("due") : t(c.balance < 0 ? "advance" : "paid")}</div>
+          </div>
+        `;
+        card.onclick = () => openLedgerModal(c.phone);
+        list.appendChild(card);
+      });
+    }
+
+    function openLedgerModal(phone) {
+      const c = customers.find(x => x.phone === phone);
+      if (!c) return;
+      activeLedgerPhone = phone;
+      document.getElementById("ledgerName").textContent = displayName(c);
+      document.getElementById("ledgerPhone").textContent = c.phone;
+      const balEl = document.getElementById("ledgerBalance");
+      balEl.textContent = "₹" + c.balance;
+      balEl.className = "text-xl font-extrabold " + (c.balance > 0 ? "text-red-600" : "text-green-600");
+
+      const wrap = document.getElementById("ledgerEntries");
+      wrap.innerHTML = "";
+      (c.entries || []).slice().reverse().forEach(en => {
+        const row = document.createElement("div");
+        row.className = "p-2.5 border rounded-xl flex justify-between items-center bg-gray-50";
+        row.innerHTML = `
+          <div>
+            <div class="text-xs font-bold ${en.type === "UDHAAR" ? "text-red-600" : "text-green-600"}">${t(en.type)}</div>
+            <div class="text-xs text-gray-700">${escapeHTML(en.items || "-")}</div>
+            <div class="text-[10px] text-gray-400">${escapeHTML(en.date)} • ${t(en.source || "MANUAL")}</div>
+          </div>
+          <div class="font-bold text-base ${en.type === "UDHAAR" ? "text-red-600" : "text-green-600"}">
+            ${en.type === "UDHAAR" ? "+" : "-"}₹${escapeHTML(en.amount)}
+          </div>
+        `;
+        wrap.appendChild(row);
+      });
+      document.getElementById("ledgerModal").classList.remove("hidden");
+    }
+
+    function closeLedgerModal() {
+      document.getElementById("ledgerModal").classList.add("hidden");
+    }
+
+    function quickEntryFromLedger(type) {
+      const c = customers.find(x => x.phone === activeLedgerPhone);
+      closeLedgerModal();
+      if (c) {
+        document.getElementById("custName").value = c.name;
+        document.getElementById("custPhone").value = c.phone;
+      }
+      openEntryModal(type);
+    }
+
+    function setType(type) {
+      currentType = type;
+      document.getElementById("btnUdhaar").className =
+        type === "UDHAAR" ? "flex-1 py-2 rounded-xl font-bold bg-red-600 text-white" : "flex-1 py-2 rounded-xl font-bold bg-gray-200 text-gray-800";
+      document.getElementById("btnJama").className =
+        type === "JAMA" ? "flex-1 py-2 rounded-xl font-bold bg-green-600 text-white" : "flex-1 py-2 rounded-xl font-bold bg-gray-200 text-gray-800";
+    }
+
+    function openEntryModal(type = "UDHAAR") {
+      if (!session) return openAuthModal();
+      currentSource = "MANUAL";
+      setType(type);
+      document.getElementById("entryDate").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("entryModal").classList.remove("hidden");
+    }
+
+    function closeEntryModal() {
+      document.getElementById("entryModal").classList.add("hidden");
+    }
+
+    async function saveEntry() {
+      if (savingEntry) return;
+      savingEntry = true;
+      try { await storeEntry(); } finally { savingEntry = false; }
+    }
+
+    async function storeEntry() {
+      const name = document.getElementById("custName").value.trim();
+      const phone = document.getElementById("custPhone").value.trim();
+      const amount = Number(document.getElementById("entryAmount").value);
+      const items = document.getElementById("entryItems").value.trim();
+      const date = document.getElementById("entryDate").value || new Date().toISOString().slice(0, 10);
+      if (!/^\d{10}$/.test(phone) || !Number.isFinite(amount) || amount <= 0 || amount > 1e9 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.00001) {
+        return alert(t("money"));
+      }
+      if (name.length > 100 || items.length > 1000 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date) return alert(t("details"));
+      if (!session) return openAuthModal();
+      const entry = { clientEntryId: crypto.randomUUID(), name, phone, date, type: currentType, amount, items, source: currentSource };
+      try {
+        const item = { apiBase: API_BASE, shopId: session.shopkeeper.id, shopkeeperPhone: SHOPKEEPER_PHONE, entry };
+        const epoch = generation;
+        await changeQueue(rows => [...rows, item]);
+        if (epoch !== generation) return;
+        applyLocalEntry(entry);
+        persist();
+      } catch {
+        return alert(t("storage"));
+      }
+      render();
+      closeEntryModal();
+      document.getElementById("entryAmount").value = "";
+      document.getElementById("entryItems").value = "";
+      if (!navigator.onLine) alert(t("queued"));
+      retryPendingQueue();
+    }
+
+    function developerMail() {
+      const shop = session?.shopkeeper;
+      const name = shop?.shopName ?? (authMode === "register" ? el("authShopName").value.trim() : "");
+      const phone = shop?.phone ?? el("authPhone").value.trim();
+      const body = [
+        t("shop") + ": " + name.replace(/[\r\n]+/g, " "),
+        t("registeredPhone") + ": " + (/^\d{10}$/.test(phone) ? phone : ""),
+        t("preferredLanguage") + ": " + t("languageName"),
+      ].join("\r\n");
+      return "mailto:iamved99@gmail.com?body=" + encodeURIComponent(body);
+    }
+
+    function openAuthModal(mode = "login") {
+      showAuth(mode);
+      if (session) {
+        document.getElementById("authPhone").value = SHOPKEEPER_PHONE;
+        document.getElementById("authEmail").value = session.shopkeeper.email || "";
+        document.getElementById("authShopName").value = session.shopkeeper.shopName;
+      }
+      document.getElementById("authModal").classList.remove("hidden");
+    }
+
+    function closeAuthModal() {
+      document.getElementById("authPin").value = "";
+      document.getElementById("resetToken").value = "";
+      document.getElementById("authModal").classList.add("hidden");
+    }
+
+    function credentials() {
+      return { phone: document.getElementById("authPhone").value.trim(), email: document.getElementById("authEmail").value.trim().toLowerCase(), pin: document.getElementById("authPin").value };
+    }
+
+    async function authenticateShop(action) {
+      if (syncing || savingEntry) return alert(t("wait"));
+      if (authenticating) return;
+      const epoch = generation;
+      const body = credentials();
+      if (action === "register") body.language = language;
+      if (!document.getElementById("authEmail").value.trim() || !document.getElementById("authEmail").checkValidity()) return alert(t("invalid"));
+      if (action === "register") {
+        body.shopName = document.getElementById("authShopName").value.trim();
+        if (!body.shopName) return alert(t("shop"));
+      }
+      const base = API_BASE;
+      if (!/^\d{10}$/.test(body.phone) || !/^\d{4}$/.test(body.pin)) return alert(t("invalid"));
+      try {
+        authenticating = true;
+        const data = await apiRequest("/api/auth/" + action, body, false);
+        if (generation !== epoch || API_BASE !== base) return;
+        if (!data.shopkeeper?.id || !data.token) throw new Error();
+        session = { token: data.token, expiresAt: data.expiresAt, shopkeeper: data.shopkeeper, apiBase: API_BASE };
+        localStorage.setItem("shopkeeperSession", JSON.stringify(session));
+        SHOPKEEPER_PHONE = data.shopkeeper.phone;
+        resetShopView();
+        if (data.shopkeeper.preferredLanguage) setLanguage(data.shopkeeper.preferredLanguage);
+        closeAuthModal();
+        if (window.history) history.replaceState(null, "", "/");
+        retryPendingQueue();
+      } catch (error) { authError(error); } finally { authenticating = false; }
+    }
+
+    function registerShop() { return authenticateShop("register"); }
+    function loginShop() { return authenticateShop("login"); }
+
+    function resetShopView() {
+      generation++;
+      syncing = false;
+      activeLedgerPhone = null;
+      closeLedgerModal();
+      closeEntryModal();
+      for (const id of ["authPhone", "authEmail", "authShopName", "authPin", "resetToken", "custName", "custPhone", "entryAmount", "entryItems", "entryDate", "searchInput", "dateFilter"]) {
+        document.getElementById(id).value = "";
+      }
+      for (const id of ["ledgerName", "ledgerPhone", "ledgerBalance", "ledgerEntries"]) document.getElementById(id).textContent = "";
+      document.title = session?.shopkeeper.shopName || "Kirana Khata";
+      document.getElementById("shopTitle").textContent = document.title;
+      showAuth("login");
+      selectCustomerCache();
+    }
+
+    function logoutShop(remote = false) {
+      session = null;
+      SHOPKEEPER_PHONE = "";
+      if (!remote) localStorage.removeItem("shopkeeperSession");
+      resetShopView();
+    }
+
+    async function forgotPin() {
+      const { phone, email } = credentials();
+      try {
+        await apiRequest("/api/auth/forgot-pin", { phone, email, language }, false);
+        showAuth("reset");
+        alert(t("sent"));
+      } catch (error) { authError(error); }
+    }
+
+    async function resetPin() {
+      if (syncing || savingEntry) return alert(t("wait"));
+      const { phone, email, pin } = credentials();
+      const token = document.getElementById("resetToken").value.trim();
+      try {
+        const data = await apiRequest("/api/auth/reset-pin", { phone, email, token, newPin: pin }, false);
+        logoutShop();
+        document.getElementById("resetToken").value = "";
+        alert(t("changed"));
+      } catch (error) { authError(error); }
+    }
+
+    function clearFilters() {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("dateFilter").value = "";
+      render();
+    }
+
+    function parseVoiceEntry(transcript) {
+      let text = transcript.toLowerCase().replace(/[०-९]/g, d => String("०१२३४५६७८९".indexOf(d)));
+      const jama = /(?:\b(?:jama|jamaa|paid|payment|deposit|received|chukaya)\b|जमा|चुकाया|भुगतान|वापस)/u.test(text);
+      const udhaar = /(?:\b(?:udhaar|udhar|credit|baaki|baki|due)\b|उधार|बाकी|बकाया)/u.test(text);
+      const words = { ek: 1, एक: 1, do: 2, दो: 2, teen: 3, तीन: 3, char: 4, चार: 4, paanch: 5, पांच: 5, पाँच: 5, chhe: 6, छह: 6, saat: 7, सात: 7, aath: 8, आठ: 8, nau: 9, नौ: 9, das: 10, दस: 10, bees: 20, बीस: 20, tees: 30, तीस: 30, chalis: 40, चालीस: 40, pachaas: 50, पचास: 50, saath: 60, साठ: 60, sattar: 70, सत्तर: 70, assi: 80, अस्सी: 80, nabbe: 90, नब्बे: 90 };
+      text = text.replace(/(डेढ़|dedh)\s+(सौ|sau)/gu, "150").replace(/(ढाई|dhai)\s+(सौ|sau)/gu, "250");
+      text = text.split(/\s+/).map(word => Object.hasOwn(words, word) ? String(words[word]) : word).join(" ");
+      text = text.replace(/(?:(\d+)\s+)?(?:हजार|हज़ार|hazar|hazaar|thousand)(?:\s+(\d+)\s+(?:सौ|sau|hundred))?/gu, (_, n, hundreds) => String(Number(n || 1) * 1000 + Number(hundreds || 0) * 100));
+      text = text.replace(/(?:(\d+)\s+)?(?:सौ|sau|hundred)(?:\s+(\d{1,2})(?!\d))?/gu, (_, n, rest) => String(Number(n || 1) * 100 + Number(rest || 0)));
+      text = text.replace(/(\d),(?=\d)/g, "$1");
+      const currency = [...text.matchAll(/(?:₹|rs\.?|rupees?)\s*(\d+(?:\.\d+)?)(?!\d)|(\d+(?:\.\d+)?)\s*(?:रुपये|रुपए|रुपया|रूपये|rupees?|rupaye|rupay|rs\b)/gu)];
+      const candidates = currency.length ? currency.map(m => Number(m[1] || m[2])) : [...text.matchAll(/\d+(?:\.\d+)?/g)]
+        .filter(m => !/^\s*(?:kg|kilo|g\b|gram|litre|liter|l\b|किलो|ग्राम|लीटर)/u.test(text.slice(m.index + m[0].length)))
+        .map(m => Number(m[0])).filter(n => n > 0 && n <= 1e9);
+      return { type: jama === udhaar ? null : (jama ? "JAMA" : "UDHAAR"), amount: candidates.length === 1 && candidates[0] > 0 && candidates[0] <= 1e9 ? candidates[0] : null };
+    }
+
+    function startVoiceInput() {
+      if (!session) return openAuthModal();
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert(t("noVoice"));
+        return;
+      }
+      const epoch = generation;
+      const rec = new SpeechRecognition();
+      rec.lang = "hi-IN";
+      rec.onstart = () => el("voiceButton").textContent = t("listen");
+      rec.onend = () => el("voiceButton").textContent = t("voice");
+      rec.onresult = (e) => {
+        if (epoch !== generation || (!session)) return;
+        const text = e.results[0][0].transcript;
+        const parsed = parseVoiceEntry(text);
+        openEntryModal(parsed.type || "UDHAAR");
+        currentSource = "VOICE";
+        document.getElementById("custName").value = "";
+        document.getElementById("custPhone").value = "";
+        document.getElementById("entryItems").value = text;
+        document.getElementById("entryAmount").value = parsed.amount || "";
+        if (!parsed.type || !parsed.amount) alert(t("unclear"));
+      };
+      rec.onerror = () => alert(t("mic"));
+      try { rec.start(); } catch { alert(t("mic")); }
+    }
+
+    document.getElementById("searchInput").addEventListener("input", render);
+    document.getElementById("dateFilter").addEventListener("change", render);
+    window.addEventListener("online", () => { retryPendingQueue(); });
+    window.addEventListener("storage", event => {
+      if (event.key === "shopkeeperSession" || event.key === null) {
+        logoutShop(true);
+      } else if (session && event.key === queueKey()) {
+        selectCustomerCache();
+      }
+    });
+    setInterval(retryPendingQueue, 30000);
+    setLanguage(language);
+    resetShopView();
+    if (!session && location.pathname === "/register-shop") openAuthModal("register");
+    if (!session && location.pathname === "/login-shop") openAuthModal("login");
+    retryPendingQueue();
+  </script>
+</body>
+</html>

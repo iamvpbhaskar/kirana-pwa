@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: kirana-khata-api
+    runtime: node
+    plan: free
+    rootDir: kirana-api
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: ADMIN_EMAIL
+        value: iamved99@gmail.com
+      - key: ADMIN_API_KEY
+        sync: false
+      - key: SHOPKEEPER_DEFAULT_EMAIL
+        value: iamved99@gmail.com
+      - key: RESET_WEBHOOK_URL
+        sync: false
+      - key: RESET_WEBHOOK_SECRET
+        sync: false

@@ -1,0 +1,151 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn, spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const mongoose = require("mongoose");
+process.env.SESSION_SECRET = require("node:crypto").randomBytes(32).toString("hex");
+process.env.RESET_WEBHOOK_URL = "https://example.invalid/reset";
+process.env.RESET_WEBHOOK_SECRET = "local-test";
+process.env.ADMIN_API_KEY = require("node:crypto").randomBytes(32).toString("hex");
+process.env.ADMIN_EMAIL = process.env.SHOPKEEPER_DEFAULT_EMAIL = "iamved99@gmail.com";
+const { app, Shopkeeper, Customer } = require("../server");
+
+test("replica set: shop isolation, private support, atomic migration and recovery routing", {
+  skip: spawnSync("mongod", ["--version"]).status !== 0 && "Requires local mongod",
+  timeout: 100000,
+}, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kirana-test-"));
+  const db = spawn("mongod", ["--replSet", "kiranaTest", "--dbpath", dir, "--bind_ip", "127.0.0.1", "--port", "0"], { windowsHide: true });
+  const exited = new Promise(resolve => db.once("exit", resolve));
+  t.after(async () => {
+    await mongoose.disconnect();
+    if (db.exitCode === null) db.kill();
+    await exited;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
+  const port = await new Promise((resolve, reject) => {
+    db.once("exit", () => reject(new Error("Temporary MongoDB stopped")));
+    db.stdout.on("data", chunk => {
+      const match = chunk.toString().match(/Waiting for connections.*?"port":(\d+)/);
+      if (match) resolve(Number(match[1]));
+    });
+  });
+  const uri = "mongodb://127.0.0.1:" + port + "/kirana_khata";
+  const setup = new mongoose.mongo.MongoClient(uri + "?directConnection=true");
+  try {
+    await setup.db("admin").command({ replSetInitiate: { _id: "kiranaTest", members: [{ _id: 0, host: "localhost:" + port }] } });
+  } finally { await setup.close(); }
+  await mongoose.connect(uri + "?replicaSet=kiranaTest", { family: 4 });
+  await Promise.all([Shopkeeper.init(), Customer.init(), require("../admin").AdminLog.init()]);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise(resolve => server.once("listening", resolve));
+  t.after(() => server.close());
+  const http = fetch;
+  let mail;
+  let failEmail = false;
+  t.mock.method(global, "fetch", async (_, options) => {
+    mail = JSON.parse(options.body);
+    if (failEmail) throw Error("sensitive provider detail");
+    return Response.json({ ok: true });
+  });
+  async function call(route, body, token, status = 200) {
+    const res = await http("http://127.0.0.1:" + server.address().port + "/api/" + route, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify(body),
+    });
+    const result = await res.json();
+    assert.equal(res.status, status, result.error);
+    return result;
+  }
+  const a = { phone: "9000000001", email: "a@example.org", shopName: "Shop A", pin: "0123" };
+  const b = { phone: "9000000002", email: "b@example.org", shopName: "Shop B", pin: "4567" };
+  const entry = { phone: "9000000003", clientEntryId: "same-id-for-both-shops", type: "UDHAAR", amount: 80 };
+  const first = await call("auth/register", a, null, 201);
+  await call("customers/entry", { ...entry, name: "First", items: "private groceries" }, first.token);
+  const second = await call("auth/register", b, null, 201);
+  const spoof = "customers?shopkeeperPhone=" + a.phone;
+  assert.deepEqual(await call(spoof, undefined, second.token), []);
+  await call("customers/entry", { ...entry, shopkeeperPhone: a.phone, name: "Second", amount: 20 }, second.token);
+  for (const [token, name, balance] of [[first.token, "First", 80], [second.token, "Second", 20]]) {
+    const rows = await call(spoof, undefined, token);
+    assert.deepEqual(rows.map(c => [c.name, c.balance, c.entries.length]), [[name, balance, 1]]);
+  }
+  await call("auth/register", { ...a, phone: "9000000004", email: "A@example.org" }, null, 409);
+  await call("auth/register", { ...b, email: "new@example.org" }, null, 409);
+  await call("auth/login", b);
+  await call("auth/forgot-pin", { phone: b.phone, email: a.email });
+  assert.equal(mail, undefined);
+  await call("auth/forgot-pin", { phone: b.phone, email: b.email });
+  assert.equal(mail.to, b.email);
+  const admin = async (path, status = 200, body, headers = { "x-admin-key": process.env.ADMIN_API_KEY }) => {
+    const response = await http("http://127.0.0.1:" + server.address().port + "/api/admin/" + path, {
+      method: !body ? "GET" : path.endsWith("reset-pin") ? "POST" : "PATCH",
+      headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    assert.equal(response.status, status, result.error);
+    assert.doesNotMatch(JSON.stringify(result), /First|Second|9000000003|private groceries|same-id-for|"(amount|balance|items|entries|pinHash|resetTokenHash|token|pin|authVersion)":/);
+    return result;
+  };
+  const root = "shops/" + first.shopkeeper.id;
+  for (const headers of [{}, { "x-admin-key": "wrong" }, { Authorization: "Bearer " + first.token }]) {
+    await admin("overview", 401, undefined, headers);
+    await admin(root + "/status", 401, { status: "disabled", reason: "Test" }, headers);
+  }
+  await admin("customers", 404);
+  const reason = "Verified owner lost phone";
+  const phone = "9000000005";
+  await admin(root + "/account", 400, { phone });
+  await admin(root + "/account", 409, { phone: b.phone, reason });
+  await admin(root + "/account", 400, { phone, balance: 10, reason });
+  await admin(root + "/account", 409, { email: b.email, phone, reason });
+  assert.equal((await call("customers", undefined, first.token)).length, 1);
+  await admin(root + "/account", 200, { phone, reason, preferredLanguage: "hi" });
+  await call("auth/login", a, null, 401);
+  await call("customers", undefined, first.token, 401);
+  await call("customers/entry", entry, first.token, 401);
+  const migrated = await call("auth/login", { ...a, phone });
+  assert.equal((await call("customers", undefined, migrated.token))[0].balance, 80);
+  assert.equal(await Customer.countDocuments({ shopkeeperPhone: a.phone }), 0);
+  const directory = await admin("shops?q=" + phone);
+  assert.equal(directory.length, 1);
+  assert.equal(directory[0].customerCount, 1);
+  assert.equal(directory[0].entryCount, 1);
+  assert.equal(directory[0].preferredLanguage, "hi");
+  await admin(root + "/reset-pin", 200, { reason });
+  assert.equal(mail.to, a.email);
+  await call("customers", undefined, migrated.token, 401);
+  await admin(root + "/status", 200, { status: "disabled", reason });
+  await call("auth/login", { ...a, phone }, null, 401);
+  const overview = await admin("overview");
+  assert.equal(overview.disabledShops, 1);
+  assert.equal(overview.entryCount, 2);
+  assert.equal(overview.customerCount, 2);
+  assert.ok(overview.recentErrors.some(row => row.action === "sync.failure"));
+  assert.ok(overview.recentAudits.some(row => row.shopId === first.shopkeeper.id &&
+    row.actorEmail === process.env.ADMIN_EMAIL && row.reason === reason && row.changedFields.includes("phone")));
+  await admin(root + "/status", 200, { status: "active", reason });
+  const enabled = await call("auth/login", { ...a, phone });
+  await admin(root + "/status", 200, { status: "disabled", reason });
+  await call("customers/entry", entry, enabled.token, 401);
+  await admin(root + "/status", 200, { status: "active", reason });
+  await call("customers", undefined, enabled.token, 401);
+  await Shopkeeper.collection.updateOne({ phone }, { $unset: { email: 1 } });
+  await admin(root + "/reset-pin", 200, { reason });
+  assert.equal(mail.to, process.env.SHOPKEEPER_DEFAULT_EMAIL);
+  mail = null;
+  await call("auth/forgot-pin", { phone, email: process.env.SHOPKEEPER_DEFAULT_EMAIL });
+  assert.equal(mail.to, process.env.SHOPKEEPER_DEFAULT_EMAIL);
+  failEmail = true;
+  await admin(root + "/reset-pin", 503, { reason });
+  assert.equal((await Shopkeeper.findById(first.shopkeeper.id)).resetTokenHash, undefined);
+  const logs = await require("../admin").AdminLog.find().lean();
+  const serialized = JSON.stringify(logs);
+  for (const value of [mail.resetToken, process.env.ADMIN_API_KEY, process.env.SESSION_SECRET,
+    "sensitive provider detail", entry.phone, first.token, "private groceries"]) {
+    assert.equal(serialized.includes(value), false);
+  }
+});

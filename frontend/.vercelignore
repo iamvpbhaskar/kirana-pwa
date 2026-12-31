@@ -1,0 +1,14 @@
+# Upload only frontend source needed for this static build.
+*
+!.vercelignore
+!vercel.json
+!build.cjs
+!index.html
+!admin.html
+!admin.js
+!languages.js
+!app.css
+!manifest.json
+!sw.js
+!icon-192.png
+!icon-512.png
