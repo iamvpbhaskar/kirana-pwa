@@ -1,10 +1,7 @@
 // Each row is Hinglish, Hindi, English. Only trusted UI copy belongs here.
 const copy = {
   headline: ["Apna digital khata", "अपना डिजिटल खाता", "Your digital ledger"],
-  tagline: ["Your Digital Ledger", "Your Digital Ledger", "Simple accounts for your shop"],
-  offlineBadge: ["100% Offline", "100% ऑफलाइन", "100% Offline"],
-  safe: ["Data surakshit", "सुरक्षित डेटा", "Safe Data"],
-  free: ["Zero Fees", "बिल्कुल फ्री", "Zero Fees"],
+  tagline: ["Udhaar aur jama ka aasan hisaab", "उधार और जमा का आसान हिसाब", "Simple credit and payment ledger"],
   choose: ["Apni bhasha chunein", "अपनी भाषा चुनें", "Choose your language"],
   newShop: ["Nayi dukaan register karein", "नयी दुकान रजिस्टर करें", "Register a new shop"],
   existing: ["Pehle se registered? Login karein", "पहले से रजिस्टर्ड? लॉगिन करें", "Already registered? Log in"],
@@ -68,7 +65,7 @@ const copy = {
   none: ["Koi grahak nahi mila.", "कोई ग्राहक नहीं मिला।", "No matching customers."],
   register: ["Dukaan register karein", "दुकान पंजीकृत करें", "Register Shop"],
   login: ["Login karein", "लॉग इन करें", "Login"],
-  logout: ["Dukaan badlein / Logout", "दुकान बदलें / लॉग आउट", "Switch Shop / Logout"],
+  logout: ["Logout", "लॉग आउट", "Logout"],
   shop: ["Dukaan ka naam", "दुकान का नाम", "Shop name"],
   shopRequired: ["Dukaan ka naam dalein.", "दुकान का नाम लिखें।", "Enter your shop name."],
   email: ["Email pata", "ईमेल पता", "Email address"],
@@ -103,8 +100,9 @@ const copy = {
   queued: ["Entry phone par save hai. Internet aane par bhejenge.", "एंट्री फ़ोन पर सहेजी है। इंटरनेट आने पर भेजेंगे।", "Saved on this phone. We’ll send it when you reconnect."]
 };
 const languages = ["hinglish", "hi", "en"];
-let language = localStorage.getItem("kiranaLanguage") || "hi";
-if (!languages.includes(language)) language = "hinglish";
+let language = "hi";
+try { language = localStorage.getItem("kiranaLanguage") || "hi"; } catch {}
+if (!languages.includes(language)) language = "hi";
 function t(key) {
   return copy[key][languages.indexOf(language)];
 }
