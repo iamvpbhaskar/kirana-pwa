@@ -4,9 +4,8 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/register-shop", "destination": "/index.html" },
-    { "source": "/login-shop", "destination": "/index.html" },
-    { "source": "/admin", "destination": "/admin.html" }
+    { "source": "/register-shop", "destination": "/" },
+    { "source": "/login-shop", "destination": "/" }
   ],
   "headers": [
     { "source": "/admin(\\.html)?", "headers": [
