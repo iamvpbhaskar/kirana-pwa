@@ -1,6 +1,9 @@
-const CACHE_NAME = "khushi-kirana-v7";
+const CACHE_NAME = "khushi-kirana-v8";
+// Cache the canonical URL. Clean URLs redirect index.html, which cannot
+// be replayed as a navigation response in Chromium.
+const SHELL = "./";
 const ASSETS = [
-  "./index.html",
+  SHELL,
   "./manifest.json", "./languages.js", "./config.js", "./app.css",
   "./icon-192.png", "./icon-512.png"
 ];
@@ -26,7 +29,7 @@ self.addEventListener("fetch", (event) => {
   const root = new URL("./", self.location.href);
   const shopPaths = ["", "index.html", "register-shop", "login-shop"];
   if (event.request.mode === "navigate" && !shopPaths.some(path => root.pathname + path === url.pathname)) return;
-  const key = event.request.mode === "navigate" ? "./index.html" : event.request;
+  const key = event.request.mode === "navigate" ? SHELL : event.request;
   event.respondWith(caches.open(CACHE_NAME).then(async cache => {
     if (url.pathname.endsWith("/config.js")) {
       try {
