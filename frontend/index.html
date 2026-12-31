@@ -27,7 +27,7 @@
 </svg>
 <main>
   <svg class="khata-wm" viewBox="0 0 200 150" aria-hidden="true">
-    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <g id="ledgerArt" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <!-- Traditional weighing scale (Tarazu) -->
       <path d="M52 24v78M38 102h28M24 44h56M24 44l-10 26h20zM80 44l-10 26h20zM14 70a11 7 0 0 0 20 0M70 70a11 7 0 0 0 20 0"/>
       <!-- Open Bahi-Khata ledger & pen -->
@@ -143,12 +143,12 @@
           <input id="confirmPin" type="password" inputmode="numeric" maxlength="4" oninput="digits(this)" autocomplete="new-password" data-ph="confirmPin">
         </label>
       </form>
-      <label><span id="langFieldLabel" data-t="preferredLanguage"></span>
+      <label class="language-field"><span id="langFieldLabel" data-t="preferredLanguage"></span>
         <select id="langSelect" onchange="setLanguage(this.value)"><option value="hi">हिंदी</option><option value="hinglish">Hinglish</option><option value="en">English</option></select>
       </label>
       <label id="soundSetting" class="toggle" hidden>
         <span id="soundLabelText" data-t="soundLabel"></span>
-        <input id="soundToggle" type="checkbox" onchange="toggleSound(this.checked)">
+        <input id="soundToggle" type="checkbox" role="switch" onchange="toggleSound(this.checked)">
       </label>
       <div id="authBanner" class="banner" hidden>
         <span id="authMessage" role="alert"></span>
@@ -163,8 +163,12 @@
         <a id="registerTab" href="/register-shop" class="link" data-t="newShop"></a>
       </div>
       <a id="contactLink" class="link contact" href="https://maps.app.goo.gl/9eWKxGzUGp7aDGGU9" target="_blank" rel="noopener noreferrer" data-t="contact"></a>
-      <button id="switchShop" class="outline" onclick="logoutShop()" data-t="logout"></button>
+      <div class="settings-art" aria-hidden="true">
+        <svg viewBox="0 0 200 150" preserveAspectRatio="xMaxYMax meet"><use href="#ledgerArt"/></svg>
+      </div>
+      <button id="switchShop" type="button" class="outline" onclick="logoutShop()" data-t="logout" hidden></button>
     </div>
+    <a id="settingsSupport" href="https://maps.app.goo.gl/9eWKxGzUGp7aDGGU9" target="_blank" rel="noopener noreferrer" hidden>Support</a>
     <div id="authDock" class="dock nav-only" hidden>
       <nav>
         <button type="button" onclick="switchFromSettings('ledger')"><svg aria-hidden="true"><use href="#book"/></svg><span data-t="ledger"></span></button>
@@ -292,7 +296,7 @@
     }
 
     function toTitleCase(str) {
-      return String(str || "").trim().replace(/\b\w/g, c => c.toUpperCase());
+      return str.trim().toLowerCase().replace(/(^|[\s-])\p{L}/gu, part => part.toUpperCase());
     }
 
     function showAuth(mode) {
@@ -311,20 +315,12 @@
       el("soundSetting").hidden = !signedIn;
       el("soundToggle").checked = soundEnabled;
       el("switchShop").hidden = !signedIn;
-      el("activeShop").textContent = toTitleCase(session?.shopkeeper.shopName || "Khushi Kirana");
-      if (signedIn) {
-        el("langFieldLabel").textContent = "Preferred Language / भाषा";
-        el("soundLabelText").textContent = "Subtle entry & sync sound / ध्वनि संकेत";
-        el("contactLink").textContent = "Contact Developer";
-        el("contactLink").className = "settings-primary";
-        el("switchShop").className = "settings-secondary";
-      } else {
-        el("langFieldLabel").textContent = t("preferredLanguage");
-        el("soundLabelText").textContent = t("soundLabel");
-        el("contactLink").textContent = t("contact");
-        el("contactLink").className = "link contact";
-        el("switchShop").className = "outline";
-      }
+      el("contactLink").hidden = signedIn;
+      el("settingsSupport").hidden = !signedIn;
+      const shop = session?.shopkeeper;
+      el("activeShop").textContent = shop ? toTitleCase(shop.shopName?.trim() || shop.phone) : "";
+      el("langFieldLabel").textContent = signedIn ? "Preferred Language / भाषा" : t("preferredLanguage");
+      el("soundLabelText").textContent = signedIn ? "Subtle entry & sync sound / ध्वनि संकेत" : t("soundLabel");
       el("authTabs").hidden = el("accountForm").hidden = el("authSubmit").hidden = signedIn;
       el("loginTab").hidden = mode === "login";
       el("pinTip").hidden = signedIn || mode !== "register";
