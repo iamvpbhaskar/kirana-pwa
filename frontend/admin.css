@@ -57,20 +57,17 @@ input::placeholder { color: #5c697b }
 
 /* Product identity and session */
 header.glass { border-radius: 0; box-shadow: 0 3px 16px #27395314, 0 1px 2px #2739530a }
-.masthead, .brand, .title-line, #identity, aside, .pill, nav, #filter, .shop-contact, .actions, .dialog-actions {
+.masthead, .brand, #identity, aside, .pill, nav, #filter, .shop-contact, .actions, .dialog-actions {
   display: flex; align-items: center;
 }
 .masthead { min-height: 72px; padding-block: 14px; gap: 16px; justify-content: space-between; flex-wrap: wrap }
 .brand { gap: 12px }
 .brand img { border-radius: 10px; box-shadow: 0 1px 3px #ae562022 }
 .brand small { display: block; letter-spacing: .105em; font-size: .77rem; font-weight: 600; margin-bottom: 2px }
-.title-line { flex-wrap: wrap; gap: 6px 16px }
 .pill {
   display: inline-flex; gap: 6px; padding: 3px 9px; white-space: nowrap; font-weight: 500;
   font-size: .82rem; border-radius: 100px; border: 1px solid #34465b24; background: #ffffff75;
 }
-.privacy { color: #39495b }
-.privacy svg { width: 13px; height: 13px }
 #identity { gap: 14px }
 #countdown { font: 12px/1.5 var(--mono); padding: 5px 12px; gap: 8px }
 #countdown::before, .activeShops strong::after, .active::before, .disabled::before, .errorCount strong::after {
@@ -176,7 +173,6 @@ dialog::backdrop { background: #14243450 }
 }
 @media (max-width: 1090px) {
   .masthead { gap: 12px }
-  .title-line { align-items: flex-start; flex-direction: column }
   article { padding-inline: 12px }
   .table-card { overflow: hidden }
   table, tbody { display: block }
@@ -212,7 +208,6 @@ dialog::backdrop { background: #14243450 }
   .brand { gap: 10px; align-items: flex-start }
   .brand img { width: 36px; height: 36px; margin-top: 2px }
   h1 { font-size: 1.13rem }
-  .privacy { font-size: .77rem }
   #identity { width: 100%; justify-content: space-between }
   aside { align-items: flex-start; padding: 12px; font-size: .9rem }
   aside svg { margin-top: 2px }
