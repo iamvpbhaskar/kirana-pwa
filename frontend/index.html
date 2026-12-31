@@ -67,11 +67,18 @@
         <div class="payment"><span data-t="paymentTotal"></span><strong id="paymentTotal"></strong></div>
       </div>
       <div class="row"><h2 id="listHeading"></h2>
-        <button class="icon" data-label="search" onclick="toggleSearch()"><svg aria-hidden="true"><use href="#search"/></svg></button>
+        <button id="searchToggle" class="icon" data-label="search" onclick="toggleSearch()"><svg aria-hidden="true"><use href="#search"/></svg></button>
       </div>
       <div id="filters" hidden>
         <input id="searchInput" type="search" data-ph="search">
-        <div class="row"><input type="date" id="dateFilter"><button onclick="clearFilters()" data-t="clear"></button></div>
+        <div class="pillbar" id="customerPills">
+          <div class="pills" role="group">
+            <button type="button" id="pillAll" data-t="all" onclick="setCustomerFilter('all')"></button>
+            <button type="button" id="pillDue" data-t="due" onclick="setCustomerFilter('due')"></button>
+          </div>
+          <button type="button" id="dateToggle" class="pill" onclick="toggleDateFilter()" data-t="date"></button>
+        </div>
+        <div class="row" id="dateRow" hidden><input type="date" id="dateFilter"><button type="button" onclick="clearFilters()" data-t="clear"></button></div>
       </div>
       <div id="customerList"></div>
     </div>
@@ -170,6 +177,8 @@
     let authIssue = "";
     const preview = location.hostname.endsWith(".vercel.app") && location.hostname !== "kirana-pwa-frontend.vercel.app";
     let tab = "ledger";
+    let customerFilter = "all";
+    let dateOpen = false;
     let syncState = "syncing";
     let recognition = null;
     function digits(input) {
@@ -447,10 +456,35 @@
       window.scrollTo(0, 0);
     }
 
+    function setCustomerFilter(next) {
+      customerFilter = next;
+      render();
+    }
+
+    function toggleDateFilter() {
+      dateOpen = !dateOpen;
+      if (!dateOpen) {
+        el("dateFilter").value = "";
+        render();
+      } else {
+        render();
+        el("dateFilter").focus();
+      }
+    }
+
     function toggleSearch() {
       el("filters").hidden = !el("filters").hidden;
       if (el("filters").hidden) clearFilters();
       else el("searchInput").focus();
+    }
+
+    function lastActivity(customer) {
+      let latest = customer.updatedAt || "";
+      for (const entry of customer.entries || []) {
+        const stamp = entry.createdAt || entry.date || "";
+        if (stamp > latest) latest = stamp;
+      }
+      return latest;
     }
 
     function render() {
@@ -461,6 +495,12 @@
       updateStatus();
       const browsing = tab === "customers";
       el("listHeading").textContent = t(browsing ? "customers" : "recent");
+      el("searchToggle").hidden = browsing;
+      el("customerPills").hidden = !browsing;
+      el("dateRow").hidden = browsing ? !dateOpen && !el("dateFilter").value : false;
+      el("pillAll").setAttribute("aria-pressed", String(customerFilter === "all"));
+      el("pillDue").setAttribute("aria-pressed", String(customerFilter === "due"));
+      el("dateToggle").setAttribute("aria-pressed", String(!el("dateRow").hidden));
       el("ledgerTab").setAttribute("aria-pressed", String(!browsing));
       el("customersTab").setAttribute("aria-pressed", String(browsing));
       const q = el("searchInput").value.trim().toLowerCase();
@@ -473,7 +513,9 @@
           sums[entry.type] += Math.round(entry.amount * 100);
           if (!browsing && match && (!date || entry.date === date)) rows.push({ customer, entry });
         }
-        if (browsing && match && (!date || customer.entries.some(e => e.date === date))) rows.push({ customer });
+        if (browsing && match && (customerFilter !== "due" || customer.balance > 0) && (!date || customer.entries.some(e => e.date === date))) {
+          rows.push({ customer });
+        }
       }
       el("creditTotal").textContent = money(sums.UDHAAR / 100);
       el("paymentTotal").textContent = money(sums.JAMA / 100);
@@ -483,16 +525,30 @@
           t(customers.length ? "none" : "empty") + '</p>' + (customers.length ? "" : '<small>' + t("first") + '</small>') + '</div>';
         return;
       }
-      if (!browsing) rows.sort((a,b) => b.entry.date.localeCompare(a.entry.date) ||
-        (b.entry.createdAt || "").localeCompare(a.entry.createdAt || ""));
+      if (browsing) {
+        rows.sort((a, b) => (b.customer.balance - a.customer.balance) ||
+          lastActivity(b.customer).localeCompare(lastActivity(a.customer)));
+      } else {
+        rows.sort((a, b) => b.entry.date.localeCompare(a.entry.date) ||
+          (b.entry.createdAt || "").localeCompare(a.entry.createdAt || ""));
+      }
       for (const { customer, entry } of rows) {
         const button = document.createElement("button");
         const credit = entry ? entry.type === "UDHAAR" : customer.balance > 0;
         const label = entry ? t(entry.type) : t(customer.balance > 0 ? "due" : customer.balance < 0 ? "advance" : "paid");
         button.className = "record " + (credit ? "credit" : "payment");
-        button.innerHTML = '<span>' + escapeHTML(displayName(customer)) +
-          '<strong>' + money(entry ? entry.amount : Math.abs(customer.balance)) + ' ' + label + '</strong></span>' +
-          '<small>' + escapeHTML(entry ? entry.date : customer.phone) + '</small><i class="dot"></i>';
+        if (entry) {
+          button.innerHTML = '<span>' + escapeHTML(displayName(customer)) +
+            '<strong>' + money(entry.amount) + ' ' + label + '</strong></span>' +
+            '<small>' + escapeHTML(entry.date) + '</small><i class="dot"></i>';
+        } else {
+          const name = displayName(customer);
+          const initial = (name.trim().charAt(0) || "?").toUpperCase();
+          button.innerHTML = '<span class="avatar" aria-hidden="true">' + escapeHTML(initial) + '</span>' +
+            '<span class="meta"><b>' + escapeHTML(name) + '</b><small>' + escapeHTML(customer.phone) + '</small></span>' +
+            '<span class="bal"><strong>' + money(Math.abs(customer.balance)) + '</strong><small>' + label + '</small></span>' +
+            '<i class="chev" aria-hidden="true">›</i>';
+        }
         button.onclick = () => openLedgerModal(customer.phone);
         list.appendChild(button);
       }
@@ -669,7 +725,10 @@
       syncing = false;
       syncState = "syncing";
       tab = "ledger";
+      customerFilter = "all";
+      dateOpen = false;
       el("filters").hidden = true;
+      el("dateRow").hidden = true;
       togglePin(false);
       activeLedgerPhone = null;
       closeLedgerModal();
@@ -716,8 +775,11 @@
     }
 
     function clearFilters() {
+      customerFilter = "all";
+      dateOpen = false;
       document.getElementById("searchInput").value = "";
       document.getElementById("dateFilter").value = "";
+      el("dateRow").hidden = true;
       render();
     }
 

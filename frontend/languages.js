@@ -56,6 +56,7 @@ const copy = {
   VOICE: ["Bolkar", "आवाज़", "Voice"],
   MANUAL: ["Haath se", "हाथ से", "Manual"],
   due: ["Baaki", "बाकी", "Due"],
+  all: ["Sab", "सभी", "All"],
   paid: ["Chukta", "चुकता", "Settled"],
   advance: ["Advance", "अग्रिम", "Advance"],
   close: ["Band karein", "बंद करें", "Close"],

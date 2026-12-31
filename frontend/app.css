@@ -91,15 +91,27 @@ form>label,form>div,.account>label,fieldset,details{margin-bottom:14px}
 .totals div{padding:15px 12px;box-shadow:var(--shadow);font-size:.92rem;font-weight:600}
 .totals strong{display:block;font-size:clamp(1.28rem,5.9vw,1.8rem);margin-top:5px}
 .record,.empty{background:white;border:1px solid var(--line);box-shadow:var(--shadow);padding:13px 15px;border-radius:12px;margin-top:10px}
-.record{display:flex;width:100%;align-items:center;text-align:left;justify-content:space-between;gap:10px;font-weight:600}
+.record{display:flex;width:100%;align-items:center;text-align:left;justify-content:space-between;gap:12px;font-weight:600;min-height:56px}
 .record>span{flex:1;min-width:0}
+.record .avatar{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#f4e9dc;color:var(--sepia);font-weight:700;font-size:1rem;border:1px solid var(--line)}
+.record .meta{flex:1;min-width:0}
+.record .meta b{display:block;font-weight:650;overflow-wrap:anywhere}
+.record .bal{flex:none;text-align:right;min-width:0}
+.record .bal strong{font-size:1.05rem;line-height:1.2}
+.record .bal small{color:var(--tone);font-weight:600;font-size:.78rem;margin-top:2px}
+.chev{flex:none;font-style:normal;font-size:1.35rem;line-height:1;color:var(--muted);margin-left:2px}
 .record small{display:block;font-weight:400;margin-top:3px}
 .record strong{color:var(--tone);display:block}
 .dot{background:var(--tone);width:12px;height:12px}
 .empty{text-align:center;padding:34px 16px}
 .empty svg{color:var(--accent);width:32px;height:32px}
 .empty p{margin:8px 0}
+#filters{margin-top:8px}
 #filters .row{margin:6px 0}
+.pillbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.pills{display:flex;gap:8px}
+.pills button,.pill{padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:.9rem;font-weight:600}
+.pills [aria-pressed=true],.pill[aria-pressed=true]{background:#fff5eb;color:var(--hover);border-color:var(--accent)}
 .dock{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px var(--gap) env(safe-area-inset-bottom)}
 .pair button{color:white;background:var(--tone);font-weight:700}
 .dock .outline{margin:10px 0;min-height:48px;padding:8px;font-size:.95rem}
