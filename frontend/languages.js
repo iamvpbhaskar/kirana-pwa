@@ -33,6 +33,7 @@ const copy = {
   pending: ["baaki", "बाकी", "pending"],
   retry: ["Sync ruka hai", "सिंक रुका है", "Sync delayed"],
   contact: ["Developer se sampark karein", "डेवलपर से संपर्क करें", "Contact Developer"],
+  support: ["Support", "सहायता", "Support"],
   registeredPhone: ["Registered phone", "पंजीकृत फ़ोन", "Registered Phone"],
   preferredLanguage: ["Pasand ki bhasha", "पसंदीदा भाषा", "Preferred Language"],
   languageName: ["Hinglish", "हिन्दी", "English"],

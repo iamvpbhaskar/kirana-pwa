@@ -1,4 +1,4 @@
-const CACHE_NAME = "khushi-kirana-v30";
+const CACHE_NAME = "khushi-kirana-v31";
 // Cache the canonical URL. Clean URLs redirect index.html, which cannot
 // be replayed as a navigation response in Chromium.
 const SHELL = "./";
@@ -16,14 +16,26 @@ self.addEventListener("install", (event) => {
   );
 });
 
-self.addEventListener("activate", (event) => {
-  // Take over first so a navigation cannot reopen the old cache during cleanup.
-  event.waitUntil(
-    self.clients.claim().then(() => caches.keys()).then((keys) =>
-      Promise.all(keys.filter((k) => k.startsWith("khushi-kirana-") && k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
+self.addEventListener("activate", event => {
+  event.waitUntil(activateShell());
 });
+
+async function activateShell() {
+  await self.clients.claim();
+  const old = (await caches.keys()).filter(key => key.startsWith("khushi-kirana-") && key !== CACHE_NAME);
+  if (!old.length) return;
+  await Promise.all(old.map(key => caches.delete(key)));
+
+  // Claiming an existing login window changes its worker but leaves old inline JS running.
+  // Only refresh the plain login route. Leave ledgers, reset links and other forms alone.
+  const login = new URL("login-shop", self.registration.scope).href;
+  for (const client of await self.clients.matchAll({ type: "window" })) {
+    if (client.frameType === "top-level" && client.url === login) {
+      // The navigation can only finish after activation, so don't await it here.
+      client.navigate(login).catch(() => {});
+    }
+  }
+}
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);

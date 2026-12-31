@@ -161,6 +161,35 @@ test("unregistered login renders one localized inline alert and registration lin
   assert.equal(run('el("registerNow").hidden && !el("registerTab").hidden && !el("authSubmit").disabled'), true);
 });
 
+test("worker upgrades refresh only old plain login windows and preserve unrelated caches", async () => {
+  const source = fs.readFileSync(require("node:path").join(__dirname, "../../frontend/sw.js"), "utf8");
+  const scope = "https://shop.example.org/";
+  const listeners = {}, refreshed = [];
+  const windows = ["", "register-shop", "admin", "login-shop?resetToken=example", "login-shop"].map(path => ({
+    frameType: "top-level", url: scope + path, navigate: async url => refreshed.push(url),
+  }));
+  const names = new Set(["another-app", "khushi-kirana-v28", "khushi-kirana-v30"]);
+  const context = vm.createContext({
+    URL, caches: { keys: async () => [...names], delete: async name => names.delete(name) },
+    self: {
+      registration: { scope }, clients: { claim: async () => {}, matchAll: async () => windows },
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+    },
+  });
+  vm.runInContext(source, context);
+  const current = vm.runInContext("CACHE_NAME", context);
+  names.add(current);
+  let ready;
+  const event = { waitUntil: task => { ready = task; } };
+  listeners.activate(event);
+  await ready;
+  assert.deepEqual([...names], ["another-app", current]);
+  assert.deepEqual(refreshed, [scope + "login-shop"]);
+  listeners.activate(event);
+  await ready;
+  assert.equal(refreshed.length, 1);
+});
+
 test("login errors are distinct and the same form can retry after re-enabling", async () => {
   const { context, run } = browser();
   run('setLanguage("en");openAuthModal();el("authPhone").value="9000000001";el("authEmail").value="shop@example.org";el("authPin").value="1234"');

@@ -149,25 +149,29 @@
         <span id="soundLabelText" data-t="soundLabel"></span>
         <input id="soundToggle" type="checkbox" role="switch" onchange="toggleSound(this.checked)">
       </label>
+      <a id="productionLogin" href="https://kiranakhatabook.vercel.app/login-shop" data-t="openLive" hidden></a>
       <div id="authBanner" class="banner" hidden>
         <span id="authMessage" role="alert"></span>
         <a id="registerNow" href="/register-shop" class="link" data-t="newShop" hidden></a>
       </div>
-      <a id="productionLogin" href="https://kiranakhatabook.vercel.app/login-shop" data-t="openLive" hidden></a>
       <button class="primary" id="authSubmit" form="accountForm" type="submit"></button>
       <p id="pinTip" class="hint" data-t="pinHint"></p>
-      <button id="forgotButton" class="link" data-t="forgot" onclick="showAuth('forgot')"></button>
       <div id="authTabs">
         <a id="loginTab" href="/login-shop" class="link" data-t="existing"></a>
+        <div class="auth-actions">
+          <button type="button" id="forgotButton" class="link" data-t="forgot" onclick="showAuth('forgot')"></button>
+          <a id="contactLink" class="link" href="https://maps.app.goo.gl/9eWKxGzUGp7aDGGU9" target="_blank" rel="noopener noreferrer"></a>
+        </div>
         <a id="registerTab" href="/register-shop" class="link" data-t="newShop"></a>
       </div>
-      <a id="contactLink" class="link contact" href="https://maps.app.goo.gl/9eWKxGzUGp7aDGGU9" target="_blank" rel="noopener noreferrer" data-t="contact"></a>
       <div class="settings-art" aria-hidden="true">
         <svg viewBox="0 0 200 150" preserveAspectRatio="xMaxYMax meet"><use href="#ledgerArt"/></svg>
       </div>
       <button id="switchShop" type="button" class="outline" onclick="logoutShop()" data-t="logout" hidden></button>
     </div>
-    <a id="settingsSupport" href="https://maps.app.goo.gl/9eWKxGzUGp7aDGGU9" target="_blank" rel="noopener noreferrer" hidden>Support</a>
+    <div class="settings-actions">
+      <a id="settingsSupport" href="https://maps.app.goo.gl/9eWKxGzUGp7aDGGU9" target="_blank" rel="noopener noreferrer" hidden>Support</a>
+    </div>
     <div id="authDock" class="dock nav-only" hidden>
       <nav>
         <button type="button" onclick="switchFromSettings('ledger')"><svg aria-hidden="true"><use href="#book"/></svg><span data-t="ledger"></span></button>
@@ -302,7 +306,7 @@
       el("soundSetting").hidden = !signedIn;
       el("soundToggle").checked = soundEnabled;
       el("switchShop").hidden = !signedIn;
-      el("contactLink").hidden = signedIn;
+      el("contactLink").textContent = t(mode === "login" ? "support" : "contact");
       el("settingsSupport").hidden = !signedIn;
       const shop = session?.shopkeeper;
       el("activeShop").textContent = shop ? toTitleCase(shop.shopName?.trim() || shop.phone) : "";
@@ -378,7 +382,14 @@
     let customers = [];
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(registration => {
+        // Installed apps often resume without a new navigation.
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible" && navigator.onLine) {
+            registration.update().catch(() => {});
+          }
+        });
+      }).catch(() => {});
     }
 
     function persist() {
