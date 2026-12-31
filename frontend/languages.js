@@ -3,6 +3,7 @@ const copy = {
   headline: ["Apna digital khata", "अपना डिजिटल खाता", "Your digital ledger"],
   greeting: ["Namaste", "नमस्ते", "Welcome"],
   continueKhata: ["Khata kholein", "खाता खोलें", "Continue to Khata"],
+  redirectCountdown: ["{n} sec mein dashboard khul raha hai...", "{n} सेकंड में डैशबोर्ड पर जा रहे हैं...", "Redirecting to dashboard in {n}s..."],
   soundLabel: ["Entry aur sync ki halka awaz", "एंट्री और सिंक की हल्की आवाज़", "Subtle entry & sync sound"],
   tagline: ["Udhaar aur jama ka aasan hisaab", "उधार और जमा का आसान हिसाब", "Simple credit and payment ledger"],
   choose: ["Apni bhasha chunein", "अपनी भाषा चुनें", "Choose your language"],

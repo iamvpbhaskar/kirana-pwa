@@ -40,6 +40,7 @@
       <p id="splashGreeting" data-t="greeting"></p>
       <h2 id="splashShop"></h2>
       <button type="button" class="primary" onclick="dismissSplash()" data-t="continueKhata"></button>
+      <small id="splashCountdown" class="hint" aria-live="polite" hidden></small>
     </div>
   </div>
   <section id="welcome" hidden>
@@ -207,6 +208,7 @@
     let dateOpen = false;
     let lastTouchedPhone = "";
     let splashTimer = null;
+    let splashSeconds = 0;
     let audioCtx = null;
     let soundEnabled = false;
     try { soundEnabled = localStorage.getItem("kiranaSound") === "true"; } catch {}
@@ -232,6 +234,7 @@
       el("btnJama").textContent = t("JAMA");
       el("quickCredit").textContent = t("addCredit");
       el("quickPayment").textContent = t("addPayment");
+      renderSplashCountdown();
       showAuth(authMode);
       render();
     }
@@ -521,11 +524,29 @@
       node.classList.add("fade-in");
     }
 
-    function dismissSplash() {
-      clearTimeout(splashTimer);
+    function clearSplashTimer() {
+      if (splashTimer && typeof clearInterval === "function") clearInterval(splashTimer);
       splashTimer = null;
+      splashSeconds = 0;
+    }
+
+    function renderSplashCountdown() {
+      const note = el("splashCountdown");
+      if (!note) return;
+      if (splashSeconds > 0) {
+        note.textContent = t("redirectCountdown").replace("{n}", String(splashSeconds));
+        note.hidden = false;
+      } else {
+        note.hidden = true;
+        note.textContent = "";
+      }
+    }
+
+    function dismissSplash() {
+      clearSplashTimer();
       const splash = el("launchSplash");
       if (splash) splash.hidden = true;
+      renderSplashCountdown();
     }
 
     function showSplash() {
@@ -534,11 +555,25 @@
       if (!splash) return;
       el("splashShop").textContent = session?.shopkeeper.shopName || "Kirana Khata";
       splash.hidden = false;
-      clearTimeout(splashTimer);
-      splashTimer = setTimeout(dismissSplash, 1700);
+      clearSplashTimer();
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        renderSplashCountdown();
+        return;
+      }
+      splashSeconds = 5;
+      renderSplashCountdown();
+      splashTimer = setInterval(() => {
+        splashSeconds -= 1;
+        if (splashSeconds <= 0) {
+          dismissSplash();
+        } else {
+          renderSplashCountdown();
+        }
+      }, 1000);
     }
 
     function viewTab(next) {
+      clearSplashTimer();
       tab = next;
       el("filters").hidden = next !== "customers";
       clearFilters();
@@ -758,6 +793,7 @@
     }
 
     function openAuthModal(mode = "login") {
+      clearSplashTimer();
       showAuth(mode);
       if (session) {
         document.getElementById("authPhone").value = SHOPKEEPER_PHONE;
@@ -841,6 +877,7 @@
     }
 
     function logoutShop(remote = false) {
+      clearSplashTimer();
       session = null;
       el("authModal").hidden = true;
       SHOPKEEPER_PHONE = "";
@@ -898,6 +935,7 @@
     }
 
     window.addEventListener("offline", updateStatus);
+    window.addEventListener("pagehide", clearSplashTimer);
     document.getElementById("searchInput").addEventListener("input", render);
     document.getElementById("dateFilter").addEventListener("change", render);
     window.addEventListener("online", () => { retryPendingQueue(); });

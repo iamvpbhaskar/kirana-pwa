@@ -33,6 +33,7 @@ main>*{position:relative;z-index:1}
 .splash-card .brand i{display:none}
 .splash-card p{color:var(--accent);font-weight:700;font-size:1.05rem}
 .splash-card h2{font-size:1.45rem;color:var(--ink)}
+.splash-card .hint{margin:0;font-size:.85rem}
 .pad{padding:var(--gap)}
 .primary,.outline,.pair button{width:100%;border-radius:12px;padding:12px 10px;min-height:54px;line-height:1.38}
 .primary{background:var(--accent);color:white;font-weight:750;font-size:1.09rem;box-shadow:inset 0 -2px #79311333,0 4px 10px #c85a2a21}
