@@ -92,7 +92,6 @@ main:has(#authModal:not([hidden]) .settings-mode)>.khata-wm{display:none}
 .shop-info{flex:1;min-width:0}
 #activeShop{font-weight:750;font-size:1.12rem;line-height:1.3;overflow-wrap:anywhere}
 .shop-sub{font-size:.76rem;color:#fff7ef;margin-top:4px}
-.verified-pill{background:#ffffff21;border:1px solid #ffffff59;font-size:.72rem;padding:4px 8px;border-radius:20px;font-weight:600;white-space:nowrap}
 .account.settings-mode>label>span{font-size:.94rem;font-weight:600;color:#4a2e20;margin-bottom:8px}
 .settings-mode .language-field{position:relative;margin-bottom:0}
 .settings-mode select{
@@ -131,7 +130,6 @@ main:has(#authModal:not([hidden]) .settings-mode)>.khata-wm{display:none}
   .inner .brand{margin-right:12px}
   .shop-banner{padding:16px 10px;gap:8px}
   .shop-badge{width:36px;height:36px}
-  .verified-pill{padding:4px 6px;font-size:.68rem}
   #activeShop{font-size:1rem}
 }
 @media(max-width:340px){
