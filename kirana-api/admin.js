@@ -141,6 +141,10 @@ function mount(app, { Shopkeeper, Customer, route, phoneOK, emailOK, resetFields
             Object.assign(changes, resetFields(token));
             changed.push("resetRequestedAt");
           } else update.$unset = { resetTokenHash: 1, resetExpiresAt: 1 };
+          if (changes.status === "active") {
+            update.$set.failedLogins = 0;
+            update.$unset.lockedUntil = 1;
+          }
           const result = await Shopkeeper.findByIdAndUpdate(id, update, { session, new: true, runValidators: true });
           await AdminLog.create([audit("shop." + action, id, reason, changed)], { session });
           return result;

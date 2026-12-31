@@ -118,6 +118,28 @@ test("invite language persists before login and URL flags cannot expose develope
   assert.equal(browser(data,"?dev=1").run("API_BASE"), "http://localhost:3000");
 });
 
+test("login errors are distinct and the same form can retry after re-enabling", async () => {
+  const { context, run } = browser();
+  run('setLanguage("en");openAuthModal();el("authPhone").value="9000000001";el("authEmail").value="shop@example.org";el("authPin").value="1234"');
+  async function submit(fetch, expected) {
+    context.fetch = fetch;
+    const pending = run("submitAccount()");
+    assert.equal(run('el("authSubmit").textContent'), "Please wait…");
+    await pending;
+    assert.equal(run('el("authSubmit").disabled'), false);
+    assert.equal(run('el("authSubmit").textContent'), "Login");
+    assert.match(run('el("authMessage").textContent'), expected);
+  }
+  await submit(async () => Response.json({ code: "SHOP_DISABLED" }, { status: 403 }), /disabled.*Contact Developer/);
+  await submit(async () => Response.json({ error: "Invalid credentials" }, { status: 401 }), /Incorrect phone/);
+  await submit(async () => new Response("<html>", { status: 502 }), /service could not/);
+  await submit(async () => { throw new TypeError("Failed to fetch"); }, /connection/);
+  await submit(async () => { throw new DOMException("timeout", "AbortError"); }, /connection/);
+  await submit(async () => Response.json({ token: "test", expiresAt: Date.now()+60000,
+    shopkeeper: { id: "shop-1", phone: "9000000001", shopName: "Test" } }), /^$/);
+  assert.equal(run("session.shopkeeper.id"), "shop-1");
+});
+
 test("pending entries follow the shop ID across a phone move and stay hidden on phone reuse", async () => {
   const {run} = browser();
   function activate(id, phone) {

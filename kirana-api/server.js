@@ -131,17 +131,29 @@ app.post("/api/auth/register", route(async (req, res) => {
   const shop = await Shopkeeper.create({ phone, preferredLanguage: req.body.language || "hinglish", lastActiveAt: new Date(), email: email.trim().toLowerCase(), shopName: shopName.trim(), pinHash: await bcrypt.hash(pin, 12) });
   res.status(201).json(sessionFor(shop));
 }));
+function loginDenied(res, shop) {
+  if (shop?.status === "disabled") {
+    return res.status(403).json({ code: "SHOP_DISABLED", error: "This shop account is disabled. Contact Developer." });
+  }
+  if (shop?.lockedUntil > new Date()) {
+    return res.status(429).json({ code: "LOGIN_LOCKED", error: "Too many failed attempts. Try again later." });
+  }
+  return res.status(401).json({ code: "INVALID_CREDENTIALS", error: "Invalid phone, email or PIN." });
+}
 app.post("/api/auth/login", route(async (req, res) => {
   const { phone, email, pin } = req.body;
   if (!phoneOK(phone) || !emailOK(email) || !pinOK(pin)) return bad(res, "Use a 10-digit phone, a valid email and a 4-digit PIN.");
   const shop = await Shopkeeper.findOne(recoveryFilter(phone, email));
-  if (!shop || shop.status === "disabled" || shop.lockedUntil > new Date()) return res.status(401).json({ error: "Invalid credentials or account temporarily locked." });
+  if (!shop || shop.status === "disabled" || shop.lockedUntil > new Date()) return loginDenied(res, shop);
+  // A support action can change the account while bcrypt is running.
+  const current = { ...ownerFilter(shop), $or: [{ lockedUntil: null }, { lockedUntil: { $lte: new Date() } }] };
   if (!await bcrypt.compare(pin, shop.pinHash)) {
-    const failed = await Shopkeeper.findByIdAndUpdate(shop._id, { $inc: { failedLogins: 1 } }, { new: true });
-    if (failed.failedLogins >= 5) await Shopkeeper.updateOne({ _id: shop._id }, { $set: { lockedUntil: new Date(Date.now() + 15 * 60 * 1000), failedLogins: 0 } });
-    return res.status(401).json({ error: "Invalid credentials or account temporarily locked." });
+    const failed = await Shopkeeper.findOneAndUpdate(current, { $inc: { failedLogins: 1 } }, { new: true });
+    if (failed?.failedLogins >= 5) await Shopkeeper.updateOne({ ...current, failedLogins: { $gte: 5 } }, { $set: { lockedUntil: new Date(Date.now() + 15 * 60 * 1000), failedLogins: 0 } });
+    return loginDenied(res, failed || await Shopkeeper.findById(shop._id));
   }
-  await Shopkeeper.updateOne({ _id: shop._id }, { $set: { failedLogins: 0, lastActiveAt: new Date() }, $unset: { lockedUntil: 1 } });
+  const result = await Shopkeeper.updateOne(current, { $set: { failedLogins: 0, lastActiveAt: new Date() }, $unset: { lockedUntil: 1 } });
+  if (!result.matchedCount) return loginDenied(res, await Shopkeeper.findById(shop._id));
   res.json(sessionFor(shop));
 }));
 function configured() {

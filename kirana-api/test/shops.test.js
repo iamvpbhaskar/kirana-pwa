@@ -119,7 +119,10 @@ test("replica set: shop isolation, private support, atomic migration and recover
   assert.equal(mail.to, a.email);
   await call("customers", undefined, migrated.token, 401);
   await admin(root + "/status", 200, { status: "disabled", reason });
-  await call("auth/login", { ...a, phone }, null, 401);
+  assert.equal((await Shopkeeper.findById(first.shopkeeper.id)).status, "disabled");
+  const denied = await call("auth/login", { ...a, phone }, null, 403);
+  assert.equal(denied.code, "SHOP_DISABLED");
+  assert.match(denied.error, /Contact Developer/);
   const overview = await admin("overview");
   assert.equal(overview.disabledShops, 1);
   assert.equal(overview.entryCount, 2);
@@ -127,8 +130,13 @@ test("replica set: shop isolation, private support, atomic migration and recover
   assert.ok(overview.recentErrors.some(row => row.action === "sync.failure"));
   assert.ok(overview.recentAudits.some(row => row.shopId === first.shopkeeper.id &&
     row.actorEmail === process.env.ADMIN_EMAIL && row.reason === reason && row.changedFields.includes("phone")));
+  await Shopkeeper.updateOne({ phone }, { $set: { failedLogins: 4, lockedUntil: new Date(Date.now() + 900000) } });
   await admin(root + "/status", 200, { status: "active", reason });
+  assert.equal((await Shopkeeper.findById(first.shopkeeper.id)).status, "active");
   const enabled = await call("auth/login", { ...a, phone });
+  assert.ok(enabled.token);
+  const incorrect = await call("auth/login", { ...a, phone, pin: "9999" }, null, 401);
+  assert.equal(incorrect.code, "INVALID_CREDENTIALS");
   await admin(root + "/status", 200, { status: "disabled", reason });
   await call("customers/entry", entry, enabled.token, 401);
   await admin(root + "/status", 200, { status: "active", reason });
