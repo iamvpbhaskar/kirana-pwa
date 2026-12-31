@@ -28,7 +28,6 @@ const copy = {
   offline: ["Offline", "ऑफलाइन", "Offline"],
   pending: ["baaki", "बाकी", "pending"],
   retry: ["Sync ruka hai", "सिंक रुका है", "Sync delayed"],
-  sample: ["Bolkar dekhein: “Ramesh Kumar 500 rupaye udhaar”", "बोलें: “रमेश कुमार 500 रुपया उधार”", "Speak in Hindi: “Ramesh Kumar 500 rupaye udhaar”"],
   contact: ["Developer se sampark karein", "डेवलपर से संपर्क करें", "Contact Developer"],
   contactHint: ["Email mein sirf dukaan ka naam, registered phone aur bhasha jayegi.", "ईमेल में केवल दुकान का नाम, पंजीकृत फ़ोन और भाषा होगी।", "Your draft includes only shop name, registered phone and preferred language."],
   registeredPhone: ["Registered phone", "पंजीकृत फ़ोन", "Registered Phone"],
@@ -41,8 +40,6 @@ const copy = {
   search: ["Naam ya phone se khojein", "नाम या फ़ोन से खोजें", "Search name or phone"],
   clear: ["Hataayein", "हटाएँ", "Clear"],
   date: ["Tareekh", "तारीख", "Date"],
-  voice: ["Bolkar entry karein (Hindi mein)", "बोलकर एंट्री करें (Speak in Hindi)", "Voice entry (Speak in Hindi)"],
-  listen: ["Hindi mein bolein, jaise 200 rupaye jama", "हिंदी में बोलें, जैसे २०० रुपये जमा", "Speak in Hindi, e.g. 200 rupaye jama"],
   add: ["+ Naya Udhaar / Jama", "+ नया उधार / जमा", "+ Add credit or payment"],
   entry: ["Nayi entry jodein", "नई एंट्री जोड़ें", "New entry"],
   customer: ["Grahak ka naam", "ग्राहक का नाम", "Customer name"],
@@ -94,9 +91,6 @@ const copy = {
   details: ["Naam, samaan aur tareekh check karein.", "नाम, सामान और तारीख जाँचें।", "Check the name, items and date."],
   money: ["10-digit phone aur zero se zyada rakam dalein (2 decimal tak).", "10 अंकों का फ़ोन और शून्य से अधिक राशि दें (दो दशमलव तक)।", "Enter a 10-digit phone and a positive amount with up to two decimal places."],
   storage: ["Storage check karein. Data delete na karein.", "स्टोरेज जाँचें। डेटा न मिटाएँ।", "Check device storage. Do not clear your data."],
-  noVoice: ["Voice ke liye mobile Chrome try karein.", "आवाज़ के लिए मोबाइल पर क्रोम आज़माएँ।", "Voice unavailable. Try Chrome on mobile."],
-  mic: ["Mic permission check karein ya type karein.", "माइक की अनुमति जाँचें या टाइप करें।", "Check microphone access or type the entry."],
-  unclear: ["Save se pehle Udhaar/Jama aur rakam check karein.", "सहेजने से पहले उधार या जमा और रकम जाँचें।", "Check the entry type and amount before saving."],
   saving: ["Rukiye…", "कृपया रुकें…", "Please wait…"],
   queued: ["Entry phone par save hai. Internet aane par bhejenge.", "एंट्री फ़ोन पर सहेजी है। इंटरनेट आने पर भेजेंगे।", "Saved on this phone. We’ll send it when you reconnect."]
 };

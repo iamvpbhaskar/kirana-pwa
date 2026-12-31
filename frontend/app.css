@@ -22,7 +22,7 @@ h1,h2,strong,small,p,span{overflow-wrap:anywhere}
 small,.hint,footer{color:var(--muted);font-size:.84rem}
 main{max-width:510px;margin:auto;background:var(--paper);min-height:100dvh;box-shadow:0 0 46px #60392012}
 .pad{padding:var(--gap)}
-.primary,.outline,.pair button,.speech{width:100%;border-radius:12px;padding:12px 10px;min-height:54px;line-height:1.38}
+.primary,.outline,.pair button{width:100%;border-radius:12px;padding:12px 10px;min-height:54px;line-height:1.38}
 .primary{background:var(--accent);color:white;font-weight:750;font-size:1.09rem;box-shadow:inset 0 -2px #79311333,0 4px 10px #c85a2a21}
 .primary:hover{background:var(--hover)}
 .outline{border:1px solid #bc977e;color:#713518;background:#fff9}
@@ -114,7 +114,7 @@ form>label,form>div,.account>label,fieldset,details{margin-bottom:14px}
 .pills [aria-pressed=true],.pill[aria-pressed=true]{background:#fff5eb;color:var(--hover);border-color:var(--accent)}
 .dock{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px var(--gap) env(safe-area-inset-bottom)}
 .pair button{color:white;background:var(--tone);font-weight:700}
-.dock .outline{margin:10px 0;min-height:48px;padding:8px;font-size:.95rem}
+#addBar{margin-bottom:10px}
 nav{display:flex;border-top:1px solid var(--line)}
 nav button{flex:1;flex-direction:column;gap:2px;font-size:.8rem;color:var(--muted);min-height:65px;border-top:3px solid transparent}
 nav button[aria-pressed=true]{border-color:var(--accent);color:var(--hover)}
@@ -127,9 +127,6 @@ dialog::backdrop{background:#26160775}
 #entryAmount{font-weight:700}
 fieldset .pair button{background:white;color:var(--muted);border:1px solid var(--line);min-height:48px}
 fieldset .pair [aria-pressed=true]{background:var(--tint);color:var(--tone);border-color:var(--tone);box-shadow:inset 0 0 0 1px var(--tone)}
-.speech{flex-direction:column;background:radial-gradient(ellipse at center top,#f9dec0,#fff9f1 72%);border:1px solid #dfb794;gap:5px;color:#6e361e}
-.speech svg{width:32px;height:32px;color:var(--accent)}
-.speech[aria-pressed=true]{border-color:var(--accent);background:#ffead6}
 summary{padding-top:12px;color:var(--sepia);font-size:.92rem;font-weight:600}
 details{margin:0}details label{margin-bottom:12px}
 .offlineNote svg{color:var(--payment);width:18px;height:18px}
