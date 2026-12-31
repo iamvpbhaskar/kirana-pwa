@@ -139,7 +139,7 @@
         <input id="soundToggle" type="checkbox" onchange="toggleSound(this.checked)">
       </label>
       <p id="authMessage" class="banner" role="alert" hidden></p>
-      <a id="productionLogin" href="https://kirana-pwa-frontend.vercel.app/login-shop" data-t="openLive" hidden></a>
+      <a id="productionLogin" href="https://kiranakhatabook.vercel.app/login-shop" data-t="openLive" hidden></a>
       <button class="primary" id="authSubmit" form="accountForm" type="submit"></button>
       <p id="pinTip" class="hint" data-t="pinHint"></p>
       <button id="switchShop" class="outline" onclick="logoutShop()" data-t="logout"></button>
@@ -207,7 +207,7 @@
     const API_BASE = window.RENDER_API_URL;
     let authMode = "login";
     let authIssue = "";
-    const preview = location.hostname.endsWith(".vercel.app") && location.hostname !== "kirana-pwa-frontend.vercel.app";
+    const preview = location.hostname.endsWith(".vercel.app") && !["kiranakhatabook.vercel.app", "kirana-pwa-frontend.vercel.app"].includes(location.hostname);
     let tab = "ledger";
     let customerFilter = "all";
     let dateOpen = false;

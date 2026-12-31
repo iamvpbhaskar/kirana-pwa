@@ -13,7 +13,7 @@ services:
       - key: SESSION_SECRET
         sync: false
       - key: FRONTEND_ORIGIN
-        value: https://kirana-pwa-frontend.vercel.app
+        value: https://kiranakhatabook.vercel.app,https://kirana-pwa-frontend.vercel.app
       - key: ADMIN_EMAIL
         value: iamved99@gmail.com
       - key: ADMIN_API_KEY

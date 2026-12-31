@@ -1,4 +1,4 @@
-const CACHE_NAME = "khushi-kirana-v22";
+const CACHE_NAME = "khushi-kirana-v23";
 // Cache the canonical URL. Clean URLs redirect index.html, which cannot
 // be replayed as a navigation response in Chromium.
 const SHELL = "./";
