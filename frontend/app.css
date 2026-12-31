@@ -20,7 +20,15 @@ svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.65;strok
 h1{font-size:1.52rem;line-height:1.35} h2{font-size:1.15rem}
 h1,h2,strong,small,p,span{overflow-wrap:anywhere}
 small,.hint,footer{color:var(--muted);font-size:.84rem}
-main{max-width:510px;margin:auto;background:var(--paper);min-height:100dvh;box-shadow:0 0 46px #60392012}
+main{position:relative;max-width:510px;margin:auto;background:var(--paper);min-height:100dvh;box-shadow:0 0 46px #60392012}
+main::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background-image:radial-gradient(circle at 88% 12%,rgba(200,90,42,.055) 0%,transparent 44%),radial-gradient(circle at 12% 82%,rgba(230,220,208,.55) 0%,transparent 48%),repeating-linear-gradient(to bottom,transparent 0,transparent 31px,rgba(230,220,208,.28) 31px,rgba(230,220,208,.28) 32px)}
+main>*{position:relative;z-index:1}
+@keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.fade-in{animation:fadeUp 180ms ease-out both}
+.splash{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:var(--gap);background:rgba(250,246,240,.94);backdrop-filter:blur(4px);animation:fadeUp 180ms ease-out both}
+.splash-card{width:min(100%,390px);background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px 22px;text-align:center;box-shadow:var(--shadow);display:grid;gap:12px}
+.splash-card p{color:var(--accent);font-weight:700;font-size:1.05rem}
+.splash-card h2{font-size:1.45rem;color:var(--ink)}
 .pad{padding:var(--gap)}
 .primary,.outline,.pair button{width:100%;border-radius:12px;padding:12px 10px;min-height:54px;line-height:1.38}
 .primary{background:var(--accent);color:white;font-weight:750;font-size:1.09rem;box-shadow:inset 0 -2px #79311333,0 4px 10px #c85a2a21}
@@ -70,6 +78,9 @@ form>label,form>div,.account>label,fieldset,details{margin-bottom:14px}
 .pin input{padding-right:51px}
 .pin button{position:absolute;right:1px;top:0}
 .pin [aria-pressed=false]:after{content:"";width:26px;height:2px;background:currentColor;position:absolute;transform:rotate(45deg);box-shadow:0 1px white}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:4px 0;cursor:pointer}
+.toggle>span{margin-bottom:0}
+.toggle input{width:22px;height:22px;min-height:22px;accent-color:var(--accent);flex:none;cursor:pointer}
 .hint{margin:10px 0;text-align:center}
 .contact{border-top:1px solid var(--line);font-size:.9rem;margin-top:6px}
 .banner{color:#78470a;border:1px solid #efcf94;background:#fff3d9;padding:10px 12px;border-radius:9px;margin:12px 0;font-size:.91rem}
@@ -140,3 +151,4 @@ details{margin:0}details label{margin-bottom:12px}
   dialog{margin:auto;border-radius:22px;max-height:92dvh}
 }
 @media(max-height:680px){.dock{position:static}.hero{padding:16px 12px}.cards{gap:10px;margin-bottom:15px}.cards button{min-height:88px}}
+@media(prefers-reduced-motion:reduce){.fade-in,.splash{animation:none!important;transition:none!important}}

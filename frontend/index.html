@@ -24,6 +24,14 @@
   <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
 </svg>
 <main>
+  <div id="launchSplash" class="splash" hidden role="dialog" aria-modal="true" aria-labelledby="splashGreeting">
+    <div class="splash-card">
+      <div class="brand"><svg aria-hidden="true"><use href="#book"/></svg> किराना खाता <i></i> Kirana Khata</div>
+      <p id="splashGreeting" data-t="greeting"></p>
+      <h2 id="splashShop"></h2>
+      <button type="button" class="primary" onclick="dismissSplash()" data-t="continueKhata"></button>
+    </div>
+  </div>
   <section id="welcome" hidden>
     <header class="brand"><svg aria-hidden="true"><use href="#book"/></svg> किराना खाता <i></i> Kirana Khata</header>
     <div class="hero">
@@ -115,6 +123,10 @@
       <label><span data-t="preferredLanguage"></span>
         <select onchange="setLanguage(this.value)"><option value="hi">हिंदी</option><option value="hinglish">Hinglish</option><option value="en">English</option></select>
       </label>
+      <label id="soundSetting" class="toggle" hidden>
+        <span data-t="soundLabel"></span>
+        <input id="soundToggle" type="checkbox" onchange="toggleSound(this.checked)">
+      </label>
       <p id="authMessage" class="banner" role="alert" hidden></p>
       <a id="productionLogin" href="https://kirana-pwa-frontend.vercel.app/login-shop" data-t="openLive" hidden></a>
       <button class="primary" id="authSubmit" form="accountForm" type="submit"></button>
@@ -176,6 +188,11 @@
     let tab = "ledger";
     let customerFilter = "all";
     let dateOpen = false;
+    let lastTouchedPhone = "";
+    let splashTimer = null;
+    let audioCtx = null;
+    let soundEnabled = false;
+    try { soundEnabled = localStorage.getItem("kiranaSound") === "true"; } catch {}
     let syncState = "syncing";
     function digits(input) {
       input.value = input.value.replace(/[०-९]/g, d => d.charCodeAt(0) - 2406).replace(/\D/g, "").slice(0, input.maxLength);
@@ -225,6 +242,8 @@
       authMode = mode;
       const signedIn = !!session;
       el("authTitle").textContent = t(signedIn ? "settings" : mode);
+      el("soundSetting").hidden = !signedIn;
+      el("soundToggle").checked = soundEnabled;
       el("switchShop").hidden = el("activeShop").hidden = !signedIn;
       el("activeShop").textContent = session?.shopkeeper.shopName || "";
       el("authTabs").hidden = el("accountForm").hidden = el("authSubmit").hidden = signedIn;
@@ -395,6 +414,7 @@
       const base = API_BASE, owner = SHOPKEEPER_PHONE, epoch = generation;
       try {
         pendingQueue = loadQueue();
+        const hadPending = currentPending().length > 0;
         while (generation === epoch && currentPending().length) {
           const item = currentPending()[0];
           await apiRequest("/api/customers/entry", item.entry);
@@ -407,6 +427,7 @@
         if (generation !== epoch || API_BASE !== base || SHOPKEEPER_PHONE !== owner) return;
         if (!Array.isArray(rows)) throw new Error("Invalid API response");
         syncState = "synced";
+        if (hadPending) playChime("sync");
         customers = rows;
         // Entries created while the GET was in flight must remain visible.
         currentPending().forEach(item => applyLocalEntry(item.entry, item.queuedAt));
@@ -444,10 +465,66 @@
       if (count || state === "offline") pill.textContent += " • " + count + " " + t("pending");
     }
 
+    function toggleSound(enabled) {
+      soundEnabled = !!enabled;
+      try { localStorage.setItem("kiranaSound", String(soundEnabled)); } catch {}
+      if (soundEnabled) playChime("save");
+    }
+
+    function playChime(kind) {
+      if (!soundEnabled) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+        const now = audioCtx.currentTime;
+        const notes = kind === "sync" ? [[880, 0, 0.045, 0.035], [1046.5, 0.075, 0.06, 0.04]] : [[587.33, 0, 0.055, 0.04], [783.99, 0.06, 0.08, 0.045]];
+        for (const [freq, offset, dur, vol] of notes) {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + offset);
+          gain.gain.setValueAtTime(0.0001, now + offset);
+          gain.gain.exponentialRampToValueAtTime(vol, now + offset + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + dur + 0.01);
+        }
+      } catch {}
+    }
+
+    function animateNode(node) {
+      if (!node || !node.classList) return;
+      node.classList.remove("fade-in");
+      if (typeof node.offsetWidth === "number") void node.offsetWidth;
+      node.classList.add("fade-in");
+    }
+
+    function dismissSplash() {
+      clearTimeout(splashTimer);
+      splashTimer = null;
+      const splash = el("launchSplash");
+      if (splash) splash.hidden = true;
+    }
+
+    function showSplash() {
+      if (!document.body) return;
+      const splash = el("launchSplash");
+      if (!splash) return;
+      el("splashShop").textContent = session?.shopkeeper.shopName || "Kirana Khata";
+      splash.hidden = false;
+      clearTimeout(splashTimer);
+      splashTimer = setTimeout(dismissSplash, 1700);
+    }
+
     function viewTab(next) {
       tab = next;
       el("filters").hidden = next !== "customers";
       clearFilters();
+      animateNode(el("customerList"));
       window.scrollTo(0, 0);
     }
 
@@ -531,7 +608,8 @@
         const button = document.createElement("button");
         const credit = entry ? entry.type === "UDHAAR" : customer.balance > 0;
         const label = entry ? t(entry.type) : t(customer.balance > 0 ? "due" : customer.balance < 0 ? "advance" : "paid");
-        button.className = "record " + (credit ? "credit" : "payment");
+        const fresh = lastTouchedPhone && customer.phone === lastTouchedPhone;
+        button.className = "record " + (credit ? "credit" : "payment") + (fresh ? " fade-in" : "");
         if (entry) {
           button.innerHTML = '<span>' + escapeHTML(displayName(customer)) +
             '<strong>' + money(entry.amount) + ' ' + label + '</strong></span>' +
@@ -547,6 +625,7 @@
         button.onclick = () => openLedgerModal(customer.phone);
         list.appendChild(button);
       }
+      lastTouchedPhone = "";
     }
 
     function openLedgerModal(phone) {
@@ -629,8 +708,10 @@
         const epoch = generation;
         await changeQueue(rows => [...rows, item]);
         if (epoch !== generation) return;
+        lastTouchedPhone = phone;
         applyLocalEntry(entry, item.queuedAt);
         persist();
+        playChime("save");
       } catch {
         return entryNotice("storage");
       }
@@ -661,6 +742,7 @@
         document.getElementById("authShopName").value = session.shopkeeper.shopName;
       }
       el("authModal").hidden = false;
+      animateNode(el("authModal"));
       render();
       window.scrollTo?.(0, 0);
     }
@@ -811,6 +893,7 @@
     if (session && window.history && location.pathname !== "/") history.replaceState(null, "", "/");
     if (!session && location.pathname === "/register-shop") openAuthModal("register");
     if (!session && location.pathname === "/login-shop") openAuthModal("login");
+    showSplash();
     retryPendingQueue();
   </script>
 </body>

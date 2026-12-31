@@ -1,6 +1,9 @@
 // Each row is Hinglish, Hindi, English. Only trusted UI copy belongs here.
 const copy = {
   headline: ["Apna digital khata", "अपना डिजिटल खाता", "Your digital ledger"],
+  greeting: ["Namaste", "नमस्ते", "Welcome"],
+  continueKhata: ["Khata kholein", "खाता खोलें", "Continue to Khata"],
+  soundLabel: ["Entry aur sync ki halka awaz", "एंट्री और सिंक की हल्की आवाज़", "Subtle entry & sync sound"],
   tagline: ["Udhaar aur jama ka aasan hisaab", "उधार और जमा का आसान हिसाब", "Simple credit and payment ledger"],
   choose: ["Apni bhasha chunein", "अपनी भाषा चुनें", "Choose your language"],
   newShop: ["Nayi dukaan register karein", "नयी दुकान रजिस्टर करें", "Register a new shop"],
