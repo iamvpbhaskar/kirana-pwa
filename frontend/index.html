@@ -75,7 +75,9 @@
         <button onclick="closeEntryModal()" class="text-gray-500 font-bold text-xl">&times;</button>
       </div>
       <input id="custName" data-ph="customer" type="text" placeholder="Grahak ka naam" class="w-full p-3 border rounded-xl" />
-      <input id="custPhone" data-ph="phone" type="tel" placeholder="Mobile number (10 digits)" class="w-full p-3 border rounded-xl" />
+      <input id="custPhone" data-ph="phone" type="tel" inputmode="numeric" maxlength="10" pattern="[0-9]{10}"
+        oninput="this.value = this.value.replace(/\D/g, '').slice(0, 10)"
+        placeholder="Mobile number (10 digits)" class="w-full p-3 border rounded-xl" />
       <div class="flex gap-2">
         <button type="button" id="btnUdhaar" onclick="setType('UDHAAR')" class="flex-1 py-2 rounded-xl font-bold bg-red-600 text-white">UDHAAR (+)</button>
         <button type="button" id="btnJama" onclick="setType('JAMA')" class="flex-1 py-2 rounded-xl font-bold bg-gray-200 text-gray-800">JAMA (-)</button>
