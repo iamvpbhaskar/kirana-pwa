@@ -4,7 +4,9 @@
   --sepia:#803f21; --shadow:0 2px 3px #5f39250a,0 5px 14px #5f392509;
   --gap:clamp(16px,5vw,26px);
   font:16px/1.45 system-ui,"Nirmala UI","Noto Sans Devanagari",sans-serif;
-  color:var(--ink); background:#eee5d9; font-variant-numeric:tabular-nums;
+  color:var(--ink); background-color:#eee5d9;
+  background-image:radial-gradient(circle at 18% 20%,rgba(200,90,42,.06) 0%,transparent 42%),radial-gradient(circle at 85% 80%,rgba(200,90,42,.05) 0%,transparent 46%);
+  font-variant-numeric:tabular-nums;
 }
 *{box-sizing:border-box}
 [hidden],.symbols{display:none!important}
@@ -21,7 +23,7 @@ h1{font-size:1.52rem;line-height:1.35} h2{font-size:1.15rem}
 h1,h2,strong,small,p,span{overflow-wrap:anywhere}
 small,.hint,footer{color:var(--muted);font-size:.84rem}
 main{position:relative;max-width:510px;margin:auto;background:var(--paper);min-height:100dvh;box-shadow:0 0 46px #60392012}
-main::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background-image:radial-gradient(circle at 88% 12%,rgba(200,90,42,.055) 0%,transparent 44%),radial-gradient(circle at 12% 82%,rgba(230,220,208,.55) 0%,transparent 48%),repeating-linear-gradient(to bottom,transparent 0,transparent 31px,rgba(230,220,208,.28) 31px,rgba(230,220,208,.28) 32px)}
+main::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background-image:radial-gradient(circle at 90% 14%,rgba(200,90,42,.06) 0%,transparent 42%),radial-gradient(circle at 10% 82%,rgba(200,90,42,.045) 0%,transparent 45%),radial-gradient(circle at 92% 16%,transparent 0 68px,rgba(200,90,42,.05) 68px 69.5px,transparent 69.5px 104px,rgba(230,220,208,.55) 104px 105.5px,transparent 105.5px),radial-gradient(circle at 8% 78%,transparent 0 82px,rgba(200,90,42,.04) 82px 83.5px,transparent 83.5px),linear-gradient(to right,transparent 0 34px,rgba(200,90,42,.05) 34px 35px,transparent 35px),repeating-linear-gradient(to bottom,transparent 0 31px,rgba(200,90,42,.04) 31px 32px)}
 main>*{position:relative;z-index:1}
 @keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 .fade-in{animation:fadeUp 180ms ease-out both}
