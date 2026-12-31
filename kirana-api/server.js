@@ -145,7 +145,11 @@ function loginDenied(res, shop) {
   if (shop?.lockedUntil > new Date()) {
     return res.status(429).json({ code: "LOGIN_LOCKED", error: "Too many failed attempts. Try again later." });
   }
-  return res.status(401).json({ code: "INVALID_CREDENTIALS", error: "Invalid phone, email or PIN." });
+  // Report the result of the joint lookup without identifying which field matched.
+  const errorCode = shop ? "INVALID_CREDENTIALS" : "USER_NOT_REGISTERED";
+  const message = shop ? "Invalid phone, email, or PIN" : "User is not registered";
+  // Keep code/error for clients still using the previous cached shell.
+  return res.status(401).json({ errorCode, message, code: errorCode, error: message });
 }
 app.post("/api/auth/login", route(async (req, res) => {
   const { phone, email, pin } = req.body;

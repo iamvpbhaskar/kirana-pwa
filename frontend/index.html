@@ -150,7 +150,10 @@
         <span id="soundLabelText" data-t="soundLabel"></span>
         <input id="soundToggle" type="checkbox" onchange="toggleSound(this.checked)">
       </label>
-      <p id="authMessage" class="banner" role="alert" hidden></p>
+      <div id="authBanner" class="banner" hidden>
+        <span id="authMessage" role="alert"></span>
+        <a id="registerNow" href="/register-shop" class="link" data-t="newShop" hidden></a>
+      </div>
       <a id="productionLogin" href="https://kiranakhatabook.vercel.app/login-shop" data-t="openLive" hidden></a>
       <button class="primary" id="authSubmit" form="accountForm" type="submit"></button>
       <p id="pinTip" class="hint" data-t="pinHint"></p>
@@ -171,6 +174,7 @@
     </div>
   </section>
 </main>
+<div id="loginToast" role="status" aria-live="polite" aria-atomic="true"></div>
 <dialog id="entryModal">
   <div class="sheet">
     <div class="row"><h2 data-t="entry"></h2><button class="icon close" onclick="closeEntryModal()">×</button></div>
@@ -218,6 +222,7 @@
     const API_BASE = window.RENDER_API_URL;
     let authMode = "login";
     let authIssue = "";
+    let toastTimer = null;
     const preview = location.hostname.endsWith(".vercel.app") && !["kiranakhatabook.vercel.app", "kirana-pwa-frontend.vercel.app"].includes(location.hostname);
     let tab = "ledger";
     let customerFilter = "all";
@@ -262,12 +267,28 @@
       el("eyeButton").setAttribute("aria-label", t(visible ? "hidePin" : "showPin"));
     }
 
+    function dismissLoginToast() {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+      el("loginToast").textContent = "";
+    }
+
     function authNotice(key) {
       authIssue = key;
+      const suggestRegistration = key === "unregistered" && authMode === "login" && !session;
+      el("registerNow").hidden = !suggestRegistration;
+      el("registerTab").hidden = authMode !== "login" || suggestRegistration;
+      const banner = el("authBanner");
+      banner.hidden = !key || !!session;
+      banner.className = "banner " + (["sent","changed"].includes(key) ? "success" : key === "waking" || suggestRegistration ? "" : "error");
       const note = el("authMessage");
-      note.hidden = !key || !!session;
+      // Announce this message once, via the toast. Keep the inline text after it fades.
+      note.setAttribute("role", suggestRegistration ? "generic" : "alert");
       note.textContent = key ? t(key) : "";
-      note.className = "banner " + (["sent","changed"].includes(key) ? "success" : key === "waking" ? "" : "error");
+      if (!suggestRegistration) dismissLoginToast();
+      else if (toastTimer !== null && el("loginToast").textContent !== note.textContent) {
+        el("loginToast").textContent = note.textContent;
+      }
     }
 
     function toTitleCase(str) {
@@ -306,7 +327,6 @@
       }
       el("authTabs").hidden = el("accountForm").hidden = el("authSubmit").hidden = signedIn;
       el("loginTab").hidden = mode === "login";
-      el("registerTab").hidden = mode !== "login";
       el("pinTip").hidden = signedIn || mode !== "register";
       el("shopField").hidden = mode !== "register";
       el("pinField").hidden = mode === "forgot";
@@ -347,9 +367,16 @@
         503: recovery ? "unavailable" : "serviceError"
       };
       authIssue = error.network ? (preview ? "previewConnection" : "failed")
+        : authMode === "login" && error.code === "USER_NOT_REGISTERED" ? "unregistered"
+        : authMode === "login" && error.code === "INVALID_CREDENTIALS" ? "credentials"
         : error.code === "LOGIN_LOCKED" ? "locked"
         : messages[error.status] || "serviceError";
       showAuth(authMode);
+      if (authIssue === "unregistered" && !el("authModal").hidden) {
+        clearTimeout(toastTimer);
+        el("loginToast").textContent = t(authIssue);
+        toastTimer = setTimeout(dismissLoginToast, 4500);
+      }
     }
     let resetToken = new URLSearchParams(location.search).get("resetToken");
     // Keep the link token in memory only and out of subsequent navigation.
@@ -455,9 +482,9 @@
           throw error;
         });
         if (!res.ok) {
-          const error = new Error(data?.error || `API request failed (${res.status})`);
+          const error = new Error(data?.message || data?.error || `API request failed (${res.status})`);
           error.status = res.status;
-          error.code = data?.code;
+          error.code = data?.errorCode || data?.code;
           throw error;
         }
         if (!data || (path.endsWith("/entry") && !data.entries?.some(row => row.clientEntryId === body.clientEntryId))) throw new Error(t("failed"));
@@ -907,6 +934,7 @@
     }
 
     function closeAuthModal() {
+      dismissLoginToast();
       authIssue = "";
       document.getElementById("authPin").value = "";
       el("confirmPin").value = "";

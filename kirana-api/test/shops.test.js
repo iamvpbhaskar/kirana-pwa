@@ -83,6 +83,9 @@ test("replica set: shop isolation, private support, atomic migration and recover
   await call("auth/register", { ...a, phone: "9000000004", email: "A@example.org" }, null, 409);
   await call("auth/register", { ...b, email: "new@example.org" }, null, 409);
   await call("auth/login", b);
+  const unknown = await call("auth/login", { ...b, phone: "9000000099", email: "missing@example.org" }, null, 401);
+  assert.equal(unknown.errorCode, "USER_NOT_REGISTERED");
+  assert.equal(unknown.message, "User is not registered");
   const generic = { ok: true, message: "If an account matches, a reset link has been sent." };
   assert.deepEqual(await call("auth/forgot-pin", { email: "unknown@example.org" }), generic);
   assert.deepEqual(await call("auth/forgot-pin", { phone: b.phone, email: a.email }), generic);
@@ -133,7 +136,8 @@ test("replica set: shop isolation, private support, atomic migration and recover
   await admin(root + "/account", 409, { email: b.email, phone, reason });
   assert.equal((await call("customers", undefined, first.token)).length, 1);
   await admin(root + "/account", 200, { phone, reason, preferredLanguage: "hi" });
-  await call("auth/login", a, null, 401);
+  const oldPhone = await call("auth/login", a, null, 401);
+  assert.equal(oldPhone.errorCode, "USER_NOT_REGISTERED");
   await call("customers", undefined, first.token, 401);
   await call("customers/entry", entry, first.token, 401);
   const migrated = await call("auth/login", { ...a, phone });
@@ -166,6 +170,8 @@ test("replica set: shop isolation, private support, atomic migration and recover
   assert.ok(enabled.token);
   const incorrect = await call("auth/login", { ...a, phone, pin: "9999" }, null, 401);
   assert.equal(incorrect.code, "INVALID_CREDENTIALS");
+  assert.equal(incorrect.errorCode, "INVALID_CREDENTIALS");
+  assert.equal(incorrect.message, "Invalid phone, email, or PIN");
   await admin(root + "/status", 200, { status: "disabled", reason });
   await call("customers/entry", entry, enabled.token, 401);
   await admin(root + "/status", 200, { status: "active", reason });
@@ -178,7 +184,19 @@ test("replica set: shop isolation, private support, atomic migration and recover
   failEmail = true;
   await admin(root + "/reset-pin", 503, { reason });
   assert.equal((await Shopkeeper.findById(first.shopkeeper.id)).resetTokenHash, undefined);
-  const logs = await require("../admin").AdminLog.find().lean();
+  // The monitor writes after the HTTP response. Wait before inspecting logs and shutting MongoDB down.
+  const { AdminLog } = require("../admin");
+  for (let i = 0; i < 100 && !await AdminLog.exists({ action: "email.delivery" }); i++) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  const logs = await AdminLog.find().lean();
+  assert.ok(logs.some(log => log.action === "email.delivery"));
+  const loginFailures = logs.filter(log => log.action === "auth.failure" && log.httpStatus === 401);
+  assert.ok(loginFailures.length >= 3);
+  for (const log of loginFailures) {
+    assert.ok(Object.keys(log).every(key => ["_id", "__v", "kind", "action", "httpStatus", "timestamp", "changedFields"].includes(key)));
+    assert.deepEqual(log.changedFields, []);
+  }
   const serialized = JSON.stringify(logs);
   for (const value of [token, expired, process.env.ADMIN_API_KEY, process.env.SESSION_SECRET,
     "sensitive provider detail", entry.phone, first.token, "private groceries"]) {

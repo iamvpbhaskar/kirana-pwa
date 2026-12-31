@@ -119,6 +119,46 @@ test("invite language persists before login and URL flags cannot expose develope
   assert.equal(browser(data,"?dev=1").run("API_BASE"), "http://localhost:3000");
 });
 
+test("unregistered login offers registration and a localized, temporary toast", async () => {
+  assert.match(html, /id="loginToast"[^>]*aria-live="polite"/);
+  assert.match(html, /id="authBanner"[^>]*>\s*<span id="authMessage"[^>]*><\/span>\s*<a id="registerNow" href="\/register-shop"[^>]*data-t="newShop"/);
+  const expected = {
+    en: "This email/phone is not registered. Please register your shop first.",
+    hi: "यह ईमेल या मोबाइल नंबर रजिस्टर नहीं है। कृपया पहले नयी दुकान रजिस्टर करें।",
+    hinglish: "Ye email ya mobile number registered nahi hai. Pehle nayi dukaan register karein.",
+  };
+  const { context, run } = browser();
+  const timers = new Map();
+  context.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
+  context.clearTimeout = id => timers.delete(id);
+  run('openAuthModal();el("authPhone").value="9000000001";el("authEmail").value="shop@example.org";el("authPin").value="1234"');
+  for (const [language, message] of Object.entries(expected)) {
+    run(`setLanguage("${language}")`);
+    context.fetch = async () => Response.json({ errorCode: "USER_NOT_REGISTERED", message: "User is not registered" },
+      { status: language === "hi" ? 404 : 401 });
+    await run("submitAccount()");
+    assert.equal(run('el("authSubmit").disabled'), false);
+    assert.equal(run('el("authBanner").hidden || el("registerNow").hidden'), false);
+    assert.equal(run('el("registerTab").hidden'), true);
+    assert.equal(run('el("authMessage").textContent'), message);
+    assert.equal(run('el("loginToast").textContent'), message);
+    assert.deepEqual([...timers.keys()], [4500]);
+    timers.get(4500)();
+    assert.equal(run('el("loginToast").textContent'), "");
+    assert.equal(run('el("authMessage").textContent'), message);
+    assert.equal(run('el("registerNow").hidden'), false);
+  }
+  await run("submitAccount()");
+  run('setLanguage("en")');
+  assert.equal(run('el("loginToast").textContent'), expected.en);
+  context.fetch = async () => Response.json({ errorCode: "INVALID_CREDENTIALS" }, { status: 401 });
+  await run("submitAccount()");
+  assert.equal(run('el("authMessage").textContent'), "Incorrect phone, email or PIN.");
+  assert.equal(run('el("loginToast").textContent'), "");
+  assert.equal(run('el("registerNow").hidden && !el("registerTab").hidden && !el("authSubmit").disabled'), true);
+  assert.equal(timers.size, 0);
+});
+
 test("login errors are distinct and the same form can retry after re-enabling", async () => {
   const { context, run } = browser();
   run('setLanguage("en");openAuthModal();el("authPhone").value="9000000001";el("authEmail").value="shop@example.org";el("authPin").value="1234"');

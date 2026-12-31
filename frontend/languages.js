@@ -90,6 +90,11 @@ const copy = {
   invalid: ["Phone, email aur PIN check karein.", "फ़ोन, ईमेल और पिन जाँचें।", "Check phone, email and PIN."],
   disabled: ["Dukaan ka account disabled hai. Neeche Developer se sampark karein.", "दुकान का खाता बंद है। नीचे डेवलपर से संपर्क करें।", "This shop account is disabled. Select Contact Developer below."],
   credentials: ["Phone, email ya PIN galat hai.", "फ़ोन, ईमेल या पिन गलत है।", "Incorrect phone, email or PIN."],
+  unregistered: [
+    "Ye email ya mobile number registered nahi hai. Pehle nayi dukaan register karein.",
+    "यह ईमेल या मोबाइल नंबर रजिस्टर नहीं है। कृपया पहले नयी दुकान रजिस्टर करें।",
+    "This email/phone is not registered. Please register your shop first."
+  ],
   locked: ["Kai baar galat PIN dala gaya. 15 minute baad koshish karein.", "कई बार गलत पिन डाला गया। 15 मिनट बाद प्रयास करें।", "Too many failed attempts. Try again in 15 minutes."],
   serviceError: ["Abhi request poori nahi hui. Thodi der baad try karein.", "अभी अनुरोध पूरा नहीं हो सका। कुछ देर बाद प्रयास करें।", "The service could not complete your request. Please try again later."],
   openLive: ["Live app mein login karein", "लाइव ऐप में लॉग इन करें", "Open production login"],
